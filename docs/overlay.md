@@ -1,0 +1,160 @@
+# The overlay
+
+A managr-style overlay for Rex: the leader opens a floating pane running our own
+TUI, which draws the layers and runs actions through the Rex server's API. The
+Lua modes (`lua/dissonauro`) stay as a fast path; the overlay only adds actions,
+and no Rex shortcut changes.
+
+## Shape
+
+```
+Rex app (Mac) ── its ~/.config/rex/init.lua ── lua/dissonauro (launcher)
+     │ leader key: Lua action dz_overlay
+     ▼
+server holding the session (raphael) ── session.new_layer: a float running
+     `dissonauro overlay --target <block>`   (binary on that server's PATH)
+     │
+     └─ overlay ── `rex api call -s <target> METHOD JSON` ──▶ same server
+```
+
+- **Launcher.** The Lua action `dz_overlay` calls `rex.session.new_layer` with
+  bounds `{0.15, 0.15, 0.7, 0.7}`, `focus = true`, one block of flavor
+  `com.superlogical.terminal.shell`, label `dz:overlay`, options
+  `{ command = { "dissonauro", "overlay", "--target", ctx.block_id } }` (no
+  `shell` option: Rex runs the command through the account's login shell, so
+  the program is found on the PATH its startup files set).
+  `rex.session` calls go to the server that holds the session (`ctx.server`),
+  so this works from the Mac config. If a `dz:overlay` float already exists in
+  the window, focus it instead of opening a second one.
+- **Binary.** `dissonauro` (Go, `cmd/dissonauro`), installed on the server
+  with `make install-bin` into `~/.local/bin`, which must be on the login PATH
+  of the server's account.
+- **Talking to Rex.** The overlay shells out to the `rex` CLI:
+  `rex api call -s <target-block-id> <method> '<json>'`. Passing a block id as
+  `-s` selects the session holding it. The CLI finds the server by itself; it
+  honours `REX_SERVER` (tests set it to a sandbox socket). One call is ~17 ms.
+  The overlay's own block id is `$REX_BLOCK`.
+- **Closing.** When the overlay's program exits, Rex closes its block and the
+  float, and focus returns to the layer used before. Before exiting after an
+  action that should leave focus on the target, call `session.focus_block`
+  with the target.
+
+## The focus model
+
+The overlay holds the keyboard; the **target** is the pane it acts on: the pane
+focused when the leader was pressed (`--target`). Most API methods take block
+ids, so splits, zoom, close, rename act on the target without touching focus.
+
+- **Moving focus** (navigation `h j k l`) is done by geometry, not
+  `session.focus_direction` (that moves from the focused block, which is the
+  overlay). Find the neighbour of the target in the window's **tiled** layer
+  from the layout rects, make it the new target, `session.focus_block` it, then
+  `session.focus_block` the overlay's own block (`$REX_BLOCK`) again, so the
+  layout shows the move and the keyboard stays with the overlay. On close the
+  target gets focus.
+- **Swapping** (`H J K L`): `session.swap_blocks` target ↔ neighbour; the target
+  stays the same block (it moved).
+- **Resizing** (panes `h j k l`): find the innermost split around the target in
+  that axis, call `session.resize_pane` with one block from each side and the
+  split's ratio ±0.05 (clamped to 0.1–0.9). `h`/`k` move the border so the
+  target shrinks/grows toward left/up the way tmux does: `l` grows the left
+  side (ratio up), `h` ratio down; `j` ratio up, `k` ratio down.
+- **Switching tab or session** hides the overlay's own tab, so those actions
+  close the overlay (managr did the same: a popup must not stay where the user
+  no longer is).
+
+### Session switching needs the app
+
+The server cannot change which session an app shows. Switching session (and
+showing a newly created one) goes through the app: find the session's attached
+clients with `session.list_clients`, take the first of kind `app`, and run
+`rex -C <client_id> do session.select session_id=<id>`. That needs Remote
+Control on in the app; on failure, show the CLI's error message in the
+overlay's message line and stay open.
+
+## Layers and keys
+
+Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
+**session**, a *tab* is a Rex **window**). One-shot actions close the overlay;
+**repeat** ones keep it open.
+
+| layer | key | does | API | |
+|---|---|---|---|---|
+| root | `n` | navigation layer | | |
+| | `p` | panes layer | | |
+| | `w` | sessions layer (managr's "workspaces") | | |
+| | `t` | tabs layer | | |
+| | `f` | floats layer | | |
+| | `l` `b` `y` `h` `d` | lazygit, btop, yazi, `hunk diff`, lazydocker as a toggled float | see Tools | |
+| | `L` `B` `Y` `H` `D` | the same in a split to the right of the target | `session.new_split` | |
+| navigation | `h` `j` `k` `l` | focus pane left/down/up/right | geometry + `focus_block` | repeat |
+| | `H` `J` `K` `L` | swap pane with the one left/down/up/right | `swap_blocks` | repeat |
+| | `t` / `T` | previous / next tab | `focus_previous_window` / `focus_next_window` | closes |
+| | `w` / `W` | previous / next session | app `session.previous` / `session.next` via `rex -C … do` | closes |
+| panes | `v` | split right | `new_split` anchor target, horizontal, after, shell in target's cwd | |
+| | `s` | split down | same, vertical | |
+| | `x` | close pane | `block.close` | |
+| | `z` | zoom / unzoom | `zoom_block` | |
+| | `n` | rename pane (asks) | `set_block_label` | |
+| | `c` | clear pane | `block.method` `clear` | |
+| | `f` | float this pane | `float_block` | |
+| | `h` `j` `k` `l` | resize | `resize_pane` | repeat |
+| sessions | `n` | new session (asks a name), then show it | `session.create` + app `session.select` | |
+| | `r` | rename session (asks) | `session.set_label` | |
+| | `x` | close session (asks y/n) | `session.destroy` | |
+| | `1`–`9` | show session N (in `session.list` order) | app `session.select` | |
+| tabs | `n` | new tab, shell in target's cwd | `new_window` | |
+| | `r` | rename tab (asks) | `set_window_label` | |
+| | `x` | close tab | `close_window` | |
+| | `<` / `>` | move tab back / forward | `move_window` | repeat |
+| | `1`–`9` | go to tab N | `focus_window` | closes |
+| floats | `n` | new floating shell in target's cwd | `new_layer` | |
+| | `p` | float this pane | `float_block` | |
+| | `m` | minimize every float of the tab (not the overlay) | `set_layer_state` | |
+| | `1`–`9` | show float N of the tab (minimized ones too) | `set_layer_state` normal + focus | |
+
+Every layer: `esc` clears the filter, else goes back, else closes; `⌫` back;
+`ctrl+c` close; `/` filter; `↑ ↓ pgup pgdn ctrl+d ctrl+u` scroll.
+
+"The target's cwd" is `block.method` `process` → `foreground.cwd`
+(fall back to `child.cwd`, then nothing).
+
+### Tools
+
+A tool is a float labelled `dz:<name>` (the same label the Lua module uses, so
+both find each other's floats). Pressing its key: no float in the target's
+window → `new_layer` (bounds `{0.05,0.05,0.9,0.9}`, focus, command the tool's
+argv, cwd the target's) ; a minimized one → `set_layer_state` normal + focus;
+a visible one → focus it. The overlay then exits without refocusing the target.
+A tool whose program is not on the overlay's PATH (`exec.LookPath`) is not
+listed (the overlay runs on the same machine as the tool).
+
+## The look
+
+Managr's, as in `../managr/docs/screenshots/*.svg` and
+`../managr/docs/design.md` ("The overlay and its keyspace", "Scroll and
+filter", "The root's context line"): a rounded frame (`╭─╮│╰╯`) filling the
+float; on the root a context line `session › tab › pane` of the target; then
+sections (`layers`, `tools`) whose rows are `key  label  hint` in aligned
+columns, the key in the accent colour, the hint dimmed; in a layer, the rows
+are `key  description`, repeatable ones marked (e.g. `↻`); a footer naming the
+keys that work on this screen (`esc back · / filter · ctrl+c close`); a
+message line for errors; the position (`12/44`) in the bottom border when the
+list scrolls. Colours come from the terminal's ANSI palette (lipgloss with ANSI
+colours 0–15), so the Rex theme applies.
+
+## Code layout
+
+```
+cmd/dissonauro/main.go       subcommands: overlay --target B ; version
+internal/rex/                Client interface + CLI implementation (exec `rex`)
+internal/view/               session.view types, tree walk, geometry (neighbour, split around a block)
+internal/actions/            one func per action, over rex.Client; returns what the UI does next
+internal/ui/                 bubbletea model, rendering, filter, scroll, input prompt
+internal/layers/             the layer and item table above (data, not code paths)
+```
+
+Go 1.27, `github.com/charmbracelet/bubbletea` v1, `lipgloss` v1, `bubbles` v1
+(in the module cache: no network needed). Tests: `go test ./...` with a fake
+`rex.Client` recording calls; geometry from real `session.view` JSON fixtures.
+`go vet ./...` clean, `gofmt` clean.
