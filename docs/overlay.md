@@ -12,7 +12,7 @@ changes. The overlay works by keys and by taps (see Mouse).
 Rex app (Mac) ── its ~/.config/rex/init.lua ── lua/dissonauro (launcher)
      │ leader key: Lua action dz_overlay
      ▼
-server holding the session (raphael) ── session.new_layer: a float running
+server holding the session ── session.new_layer: a float running
      `dissonauro overlay --target <block>`   (binary on that server's PATH)
      │
      └─ overlay ── `rex api call -s <target> METHOD JSON` ──▶ same server
