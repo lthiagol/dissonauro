@@ -71,7 +71,8 @@ func (m *Model) sections() []section {
 		}
 		ts = append(ts, r)
 	}
-	goTo := []row{{key: "j", label: "places"}}
+	sessions, agents := m.rootHints()
+	goTo := []row{{key: "j", label: "places", hint: sessions}, {key: "a", label: "agents", hint: agents}}
 	return []section{{"go to", goTo}, {"layers", ls}, {"tools", ts}}
 }
 
@@ -350,6 +351,9 @@ func (m *Model) View() string {
 	}
 	if m.nav != nil {
 		title = "places"
+		if m.nav.agents {
+			title = "agents"
+		}
 	}
 	lines, pos := m.inside()
 

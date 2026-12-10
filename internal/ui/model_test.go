@@ -10,6 +10,7 @@ import (
 
 	"github.com/lthiagol/dissonauro/internal/actions"
 	"github.com/lthiagol/dissonauro/internal/layers"
+	"github.com/lthiagol/dissonauro/internal/places"
 	"github.com/lthiagol/dissonauro/internal/rex"
 	"github.com/lthiagol/dissonauro/internal/view"
 )
@@ -495,6 +496,18 @@ func TestTapOnSideBorderDoesNothing(t *testing.T) {
 		tap(m, x, lineOf(t, m, "p  panes"))
 		has(t, m, "─ panes ─")
 	}
+}
+
+func TestHintsHostsErrorKeepsTheMessageLine(t *testing.T) {
+	m, _ := newModel(t, 80, 24)
+	m.Hosts = func() ([]places.Host, error) { return nil, errors.New("hosts list broken") }
+	m.Note(VersionMismatch("v0.1.0", "v0.2.0"))
+	run(m, m.Init(), nil)
+	has(t, m, "launcher v0.1.0 ≠ overlay v0.2.0:", "run dissonauro update")
+	lacks(t, m, "hosts list broken")
+	// Opening the places navigatr reads again, and its error is shown.
+	openPlaces(t, m)
+	has(t, m, "hosts list broken")
 }
 
 func TestVersionMismatchNote(t *testing.T) {

@@ -27,8 +27,11 @@ type Model struct {
 	view *view.View
 
 	layer *layers.Layer // nil on the root
-	// nav is the open places navigatr, nil otherwise.
+	// nav is the open navigatr, nil otherwise.
 	nav *navigatr
+	// hints is the read of all servers started when the overlay opens, for
+	// the root's go to hints (docs/navigatrs.md, "Root").
+	hints *navigatr
 	// Hosts lists the other servers for the navigatrs; nil reads this
 	// server only.
 	Hosts func() ([]places.Host, error)
@@ -69,7 +72,12 @@ func VersionMismatch(launcher, binary string) string {
 	return "launcher " + launcher + " ≠ overlay " + binary + ": run dissonauro update"
 }
 
-func (m *Model) Init() tea.Cmd { return nil }
+// Init starts the read of all servers for the root's hints.
+func (m *Model) Init() tea.Cmd {
+	n, cmd := m.readAll()
+	m.hints = n
+	return cmd
+}
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -238,8 +246,11 @@ func (m *Model) clampOffset() {
 // press runs the item (or opens the layer) on key k of this screen.
 func (m *Model) press(k string) tea.Cmd {
 	if m.layer == nil {
-		if k == "j" {
+		switch k {
+		case "j":
 			return m.openPlaces()
+		case "a":
+			return m.openNav(true)
 		}
 		for i := range m.root.Layers {
 			if m.root.Layers[i].Key == k {

@@ -3,8 +3,9 @@
 # and checks what can be checked without an app: the config loads cleanly, the
 # leader is bound to the launcher, the launcher opens the overlay binary,
 # whose actions reach the sandbox, the overlay names both versions when
-# the launcher's version differs from its own, and the places navigatr lists
-# a second sandbox server named in DZ_HOSTS_FILE (never `rex hosts`).
+# the launcher's version differs from its own, the places navigatr lists
+# a second sandbox server named in DZ_HOSTS_FILE (never `rex hosts`), and the
+# agents navigatr lists a pane that reported a status.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -124,6 +125,24 @@ check "lists this server's session" "$(shows ' T ')" yes
 check "names both servers" "$(shows local)$(shows box)" yesyes
 rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null
 wait_for 5 overlays 0 && ok "ctrl+c closes the navigatr" || bad "ctrl+c closes the navigatr"
+
+echo "agents navigatr (a)"
+# A pane reports a status with OSC 7501; Rex keeps it while the reporting
+# program runs, so the script sleeps after the report.
+printf '#!/bin/sh\nprintf "\\033]7501;state=blocked:app=dzdemo\\007" >/dev/tty\nsleep 60\n' > "$dir/status.sh"
+chmod +x "$dir/status.sh"
+rex "${X[@]}" send -b "$shell" "$dir/status.sh" >/dev/null
+rex "${X[@]}" send-key -b "$shell" enter >/dev/null
+reported() { rex "${X[@]}" block call -b "$shell" program_status 2>/dev/null | jq -r '.records[0].app // ""'; }
+wait_for 5 reported dzdemo || bad "the pane reports a status: $(reported)"
+open_overlay
+wait_for 5 "shows ◉1" yes && ok "root hints the agents" || bad "root hints the agents: $(screen)"
+rex "${X[@]}" send -b "$ob" a >/dev/null
+shows_agent() { screen | grep -qF -- "◉ dzdemo" && echo yes || echo no; }
+wait_for 5 shows_agent yes && ok "lists the agent" || bad "lists the agent: $(screen)"
+check "says where" "$(shows 'local › T')" yes
+rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null
+wait_for 5 overlays 0 && ok "ctrl+c closes the agents navigatr" || bad "ctrl+c closes the agents navigatr"
 
 echo "overlay tool (lazygit)"
 if command -v lazygit >/dev/null; then

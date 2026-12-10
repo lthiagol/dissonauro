@@ -105,6 +105,10 @@ tabs and panes of this server and of every host in `rex hosts list` (or the
 `h` `l` `x` fold, `1`–`9` go to a session of this server, `enter` or a tap
 jumps there, also on another server, through the app connected there under
 the same label.
+`a` opens the agents navigatr: every pane with an agent on those servers,
+blocked first, then error, working, done, idle; `1`–`9` aim at a row, `enter`
+or a tap jumps there. The `go to` rows hint the session count and the agents
+by state (`◉1 ◐2`), read once when the overlay opens.
 Renames ask for the name (prefilled), closing a session asks y/n. Errors
 show on the message line and the overlay stays open.
 

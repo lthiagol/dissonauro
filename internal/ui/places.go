@@ -30,6 +30,9 @@ type navigatr struct {
 	// moved is set once the user moved the cursor; until then it goes to
 	// the target when this server arrives.
 	moved bool
+	// agents is set for the agents navigatr: the same reads, drawn as a
+	// list of agents (agents.go).
+	agents bool
 }
 
 type serverSlot struct {
@@ -52,23 +55,45 @@ type hostsMsg struct {
 
 var navGen int
 
-// openPlaces opens the navigatr and starts reading this server and the hosts
-// list, each in its own command.
-func (m *Model) openPlaces() tea.Cmd {
-	navGen++
-	m.nav = &navigatr{gen: navGen, folded: map[string]bool{},
-		servers: []serverSlot{{host: places.Host{Label: places.LocalLabel}}}}
+// openPlaces opens the places navigatr; openNav opens it or the agents one.
+func (m *Model) openPlaces() tea.Cmd { return m.openNav(false) }
+
+func (m *Model) openNav(agents bool) tea.Cmd {
+	n, cmd := m.readAll()
+	n.agents = agents
+	m.nav = n
 	m.setFilter("")
 	m.msg = ""
+	return cmd
+}
+
+// readAll starts reading this server and the hosts list, each in its own
+// command, into a new navigatr state.
+func (m *Model) readAll() (*navigatr, tea.Cmd) {
+	navGen++
+	n := &navigatr{gen: navGen, folded: map[string]bool{},
+		servers: []serverSlot{{host: places.Host{Label: places.LocalLabel}}}}
 	gen, hosts := navGen, m.Hosts
-	cmds := []tea.Cmd{m.readServer(gen, 0, m.nav.servers[0].host)}
+	cmds := []tea.Cmd{m.readServer(gen, 0, n.servers[0].host)}
 	if hosts != nil {
 		cmds = append(cmds, func() tea.Msg {
 			hs, err := hosts()
 			return hostsMsg{gen, hs, err}
 		})
 	}
-	return tea.Batch(cmds...)
+	return n, tea.Batch(cmds...)
+}
+
+// readFor is the state a read of generation gen goes into: the open
+// navigatr's or the root hints', nil for a stale one.
+func (m *Model) readFor(gen int) *navigatr {
+	switch {
+	case m.nav != nil && m.nav.gen == gen:
+		return m.nav
+	case m.hints != nil && m.hints.gen == gen:
+		return m.hints
+	}
+	return nil
 }
 
 func (m *Model) readServer(gen, i int, h places.Host) tea.Cmd {
@@ -78,14 +103,18 @@ func (m *Model) readServer(gen, i int, h places.Host) tea.Cmd {
 
 // arrived takes a read in; reads of an earlier opening are dropped.
 func (m *Model) arrived(msg tea.Msg) tea.Cmd {
-	n := m.nav
 	switch msg := msg.(type) {
 	case hostsMsg:
-		if n == nil || msg.gen != n.gen {
+		n := m.readFor(msg.gen)
+		if n == nil {
 			return nil
 		}
 		if msg.err != nil {
-			m.msg = oneLine(msg.err.Error())
+			// The root's hints read drops the error: opening j or a reads
+			// again and shows it, and the message line may hold something else.
+			if n == m.nav {
+				m.msg = oneLine(msg.err.Error())
+			}
 			return nil
 		}
 		var cmds []tea.Cmd
@@ -95,12 +124,16 @@ func (m *Model) arrived(msg tea.Msg) tea.Cmd {
 		}
 		return tea.Batch(cmds...)
 	case serverMsg:
-		if n == nil || msg.gen != n.gen || msg.index >= len(n.servers) {
+		n := m.readFor(msg.gen)
+		if n == nil || msg.index >= len(n.servers) {
 			return nil
 		}
 		n.servers[msg.index].loaded = true
 		n.servers[msg.index].data = msg.server
-		if msg.index == 0 && !n.moved {
+		if n != m.nav {
+			return nil
+		}
+		if msg.index == 0 && !n.moved && !n.agents {
 			if id := m.targetID(); id != "" {
 				n.cursor = id
 			}
@@ -144,6 +177,9 @@ type navRow struct {
 // rows is the tree as drawn now: folds applied, or all open while filtering.
 func (m *Model) navRows() []navRow {
 	n := m.nav
+	if n.agents {
+		return m.agentRows()
+	}
 	q := strings.ToLower(m.filter)
 	multi := len(n.servers) > 1
 	isFolded := func(id string) bool { return q == "" && n.folded[id] }
@@ -326,6 +362,9 @@ func (m *Model) navLines() []line {
 	if len(ls) == 0 && m.filter != "" {
 		ls = append(ls, line{text: dim.Render(cut("nothing matches", cw))})
 	}
+	if len(ls) == 0 && m.nav.agents {
+		ls = append(ls, line{text: dim.Render(cut("no agents", cw))})
+	}
 	return ls
 }
 
@@ -403,24 +442,12 @@ func (m *Model) settle() []navRow {
 // navKey handles the navigatr's own keys; false for the common ones.
 func (m *Model) navKey(k string) (tea.Cmd, bool) {
 	n := m.nav
+	if n.agents {
+		return m.agentsKey(k)
+	}
 	switch k {
-	case "j", "k", "up", "down":
-		st := m.settle()
-		i := cursorIndex(st, n.cursor)
-		if i < 0 {
-			return nil, true
-		}
-		if k == "j" || k == "down" {
-			i = min(i+1, len(st)-1)
-		} else {
-			i = max(i-1, 0)
-		}
-		n.cursor, n.moved = st[i].id, true
-	case "enter":
-		st := m.settle()
-		if i := cursorIndex(st, n.cursor); i >= 0 {
-			return m.navEnter(st[i]), true
-		}
+	case "j", "k", "up", "down", "enter":
+		return m.navKeyMove(k), true
 	case " ", "space":
 		m.toggleFold()
 	case "h", "left":
@@ -440,6 +467,27 @@ func (m *Model) navKey(k string) (tea.Cmd, bool) {
 	}
 	m.showCursor()
 	return nil, true
+}
+
+// navKeyMove moves the cursor between stops, or jumps from it on enter.
+func (m *Model) navKeyMove(k string) tea.Cmd {
+	n := m.nav
+	st := m.settle()
+	i := cursorIndex(st, n.cursor)
+	if i < 0 {
+		return nil
+	}
+	switch k {
+	case "enter":
+		return m.navEnter(st[i])
+	case "j", "down":
+		i = min(i+1, len(st)-1)
+	default:
+		i = max(i-1, 0)
+	}
+	n.cursor, n.moved = st[i].id, true
+	m.showCursor()
+	return nil
 }
 
 // goToSession jumps to this server's session n (session.list order, whatever

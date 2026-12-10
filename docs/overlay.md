@@ -86,7 +86,8 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 
 | layer | key | does | API | |
 |---|---|---|---|---|
-| root | `j` | places navigatr (`go to` section, above `layers`): every server's sessions, tabs and panes; `enter` / tap jumps there | see docs/navigatrs.md | |
+| root | `j` | places navigatr (`go to` section, above `layers`, hint `N sessions`): every server's sessions, tabs and panes; `enter` / tap jumps there | see docs/navigatrs.md | |
+| | `a` | agents navigatr (`go to`, hint the agents by state, `◉1 ◐2`): every pane with an agent on every server, most urgent first; `enter` / tap jumps there | see docs/navigatrs.md | |
 | | `n` | navigation layer | | |
 | | `p` | panes layer | | |
 | | `w` | sessions layer (managr's "workspaces") | | |
@@ -145,8 +146,8 @@ is enough. The overlay turns on mouse reporting (cell motion: clicks and the
 wheel).
 
 - A left click, acted on at release, on a row does what the row's key does:
-  on the root a layer row opens the layer, the `places` row opens the
-  navigatr, and a tool row toggles the tool's
+  on the root a layer row opens the layer, the `places` and `agents` rows open
+  their navigatr, and a tool row toggles the tool's
   float (the split stays on the shifted key); in a layer it runs the item
   (asking first if the item asks).
 - The wheel scrolls the list a row at a time.
