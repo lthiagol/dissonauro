@@ -14,6 +14,7 @@ import (
 	"github.com/lthiagol/dissonauro/internal/rex"
 	"github.com/lthiagol/dissonauro/internal/setup"
 	"github.com/lthiagol/dissonauro/internal/ui"
+	"github.com/lthiagol/dissonauro/internal/update"
 	"github.com/lthiagol/dissonauro/internal/view"
 )
 
@@ -23,6 +24,7 @@ var version = "dev"
 const usage = `usage: dissonauro overlay --target BLOCK [--launcher-version V]
        dissonauro install [--config-dir DIR] [--no-reload]
        dissonauro uninstall [--config-dir DIR] [--no-reload]
+       dissonauro update [--check] [--force] [--config-dir DIR] [--no-reload]
        dissonauro version`
 
 func main() {
@@ -39,6 +41,8 @@ func main() {
 		os.Exit(runSetup("install", setup.Install, os.Args[2:]))
 	case "uninstall":
 		os.Exit(runSetup("uninstall", setup.Uninstall, os.Args[2:]))
+	case "update":
+		os.Exit(runUpdate(os.Args[2:]))
 	default:
 		fmt.Fprintf(os.Stderr, "dissonauro: unknown subcommand %q\n%s\n", os.Args[1], usage)
 		os.Exit(2)
@@ -99,6 +103,32 @@ func runSetup(name string, do func(setup.Options) error, args []string) int {
 	}
 	if err := do(o); err != nil {
 		fmt.Fprintf(os.Stderr, "dissonauro %s: %v\n", name, err)
+		return 1
+	}
+	return 0
+}
+
+// runUpdate replaces this binary with the latest release, then runs the new
+// binary's install with the same --config-dir/--no-reload so the Lua follows.
+// DZ_BASE_URL points it at another releases tree; only tests set it.
+func runUpdate(args []string) int {
+	fs := flag.NewFlagSet("update", flag.ContinueOnError)
+	check := fs.Bool("check", false, "only say whether a newer release exists")
+	force := fs.Bool("force", false, "update a dev build too")
+	dir := fs.String("config-dir", "", "forwarded to install")
+	noReload := fs.Bool("no-reload", false, "forwarded to install")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	o := update.Options{BaseURL: os.Getenv("DZ_BASE_URL"), Version: version, Check: *check, Force: *force}
+	if *dir != "" {
+		o.InstallArgs = append(o.InstallArgs, "--config-dir", *dir)
+	}
+	if *noReload {
+		o.InstallArgs = append(o.InstallArgs, "--no-reload")
+	}
+	if err := update.Run(o); err != nil {
+		fmt.Fprintln(os.Stderr, "dissonauro update:", err)
 		return 1
 	}
 	return 0

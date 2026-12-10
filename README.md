@@ -19,19 +19,24 @@ keys from the server's config. Actions in that config still act on the remote
 session, because Rex sends their `rex.session` calls to the server that holds
 it (`ctx.server`).
 
-On the server, in its checkout `~/coding/dissonauro` (needs `~/.local/bin` on
-the login PATH):
+On each server, and on each Mac with the app (needs `~/.local/bin` on the
+login PATH; the script warns when it is not):
 
 ```sh
-make install-bin      # builds ./bin/dissonauro and installs it into ~/.local/bin
-dissonauro install    # writes the launcher into the server's config, for iPad/iPhone
+curl -fsSL https://github.com/lthiagol/dissonauro/releases/latest/download/install.sh | sh
 ```
 
-On each Mac with the app, with the `dissonauro` binary built for it:
+It downloads the release binary for the machine, checks its sha256, puts it
+in `~/.local/bin` (`DZ_BIN_DIR` to choose another; `DZ_VERSION=vX.Y.Z` pins a
+release) and runs `dissonauro install`. To update later:
 
 ```sh
-dissonauro install    # writes the launcher into ~/.config/rex and adds the require line
+dissonauro update            # replaces the binary with the latest release and re-runs install
+dissonauro update --check    # only says whether a newer release exists
 ```
+
+A `dev` build (from the checkout) is not updated unless `--force`. From the
+checkout, `make install-bin` builds and installs the binary instead.
 
 `install` writes `dissonauro/*.lua` and a `version.lua` into Rex's config dir
 (`--config-dir DIR` to choose another), adds
@@ -53,7 +58,8 @@ Other targets:
 ```sh
 make uninstall   # removes the link and the require line
 make build       # builds ./bin/dissonauro
-make test        # runs the launcher and the overlay in a throwaway Rex server
+make test        # runs the launcher and the overlay in a throwaway Rex server,
+                 # then install.sh and update against a local fake release
 ```
 
 ## Keys

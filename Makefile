@@ -36,3 +36,4 @@ reload:
 
 test:
 	./scripts/sandbox-test.sh
+	./scripts/install-test.sh
