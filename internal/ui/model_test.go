@@ -1,0 +1,327 @@
+package ui
+
+import (
+	"errors"
+	"os"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/lthiagol/dissonauro/internal/actions"
+	"github.com/lthiagol/dissonauro/internal/layers"
+	"github.com/lthiagol/dissonauro/internal/rex"
+	"github.com/lthiagol/dissonauro/internal/view"
+)
+
+const (
+	target = "block:01a260ce-7a4c-7552-a349-2d08e53095f7"
+	other  = "block:01a260ce-7a70-7939-9621-26b45bb5027e"
+	self   = "block:overlay"
+)
+
+var allTools = func(string) (string, error) { return "/bin/x", nil }
+
+// newModel opens the overlay on the "two" fixture (two shells side by side,
+// the target on the left) in a w×h window.
+func newModel(t *testing.T, w, h int) (*Model, *rex.Fake) {
+	t.Helper()
+	raw, err := os.ReadFile("../view/testdata/two.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := view.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := rex.NewFake()
+	f.Responses["session.view"] = string(raw)
+	m := New(&actions.Ctx{Client: f, Target: target, Self: self}, layers.NewRoot(layers.Tools(allTools)), v)
+	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	return m, f
+}
+
+func keyMsg(k string) tea.KeyMsg {
+	switch k {
+	case "esc":
+		return tea.KeyMsg{Type: tea.KeyEsc}
+	case "backspace":
+		return tea.KeyMsg{Type: tea.KeyBackspace}
+	case "enter":
+		return tea.KeyMsg{Type: tea.KeyEnter}
+	case "ctrl+c":
+		return tea.KeyMsg{Type: tea.KeyCtrlC}
+	case "ctrl+u":
+		return tea.KeyMsg{Type: tea.KeyCtrlU}
+	case "down":
+		return tea.KeyMsg{Type: tea.KeyDown}
+	case "pgdown":
+		return tea.KeyMsg{Type: tea.KeyPgDown}
+	}
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+}
+
+// press feeds keys and returns the last command.
+func press(m *Model, keys ...string) tea.Cmd {
+	var cmd tea.Cmd
+	for _, k := range keys {
+		_, cmd = m.Update(keyMsg(k))
+	}
+	return cmd
+}
+
+func typeText(m *Model, s string) {
+	for _, r := range s {
+		m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+}
+
+func quits(cmd tea.Cmd) bool {
+	if cmd == nil {
+		return false
+	}
+	_, ok := cmd().(tea.QuitMsg)
+	return ok
+}
+
+func has(t *testing.T, m *Model, want ...string) {
+	t.Helper()
+	v := m.View()
+	for _, w := range want {
+		if !strings.Contains(v, w) {
+			t.Errorf("view lacks %q:\n%s", w, v)
+		}
+	}
+}
+
+func lacks(t *testing.T, m *Model, bad ...string) {
+	t.Helper()
+	v := m.View()
+	for _, b := range bad {
+		if strings.Contains(v, b) {
+			t.Errorf("view has %q:\n%s", b, v)
+		}
+	}
+}
+
+func methods(f *rex.Fake) []string {
+	var ms []string
+	for _, c := range f.Calls {
+		if c.Method != "session.view" {
+			ms = append(ms, c.Method)
+		}
+	}
+	return ms
+}
+
+func TestRootShowsContextSectionsAndFooter(t *testing.T) {
+	m, _ := newModel(t, 90, 30)
+	has(t, m, "two › Window bf8058a4 › shell", "layers", "tools",
+		"n  navigation", "move focus, swap panes", "l  lazygit", "L in a split",
+		"esc close · / filter · ctrl+c close", "╭", "╯")
+	lacks(t, m, "⌫ back")
+	for i, l := range strings.Split(m.View(), "\n") {
+		if w := len([]rune(l)); w != 90 {
+			t.Errorf("line %d is %d wide: %q", i, w, l)
+		}
+	}
+	if n := len(strings.Split(m.View(), "\n")); n != 30 {
+		t.Errorf("%d lines, want 30", n)
+	}
+}
+
+func TestToolsSectionGoesWithoutTools(t *testing.T) {
+	m, _ := newModel(t, 90, 30)
+	m.root = layers.NewRoot(nil)
+	has(t, m, "layers")
+	lacks(t, m, "tools")
+}
+
+func TestLayerAndBack(t *testing.T) {
+	m, _ := newModel(t, 90, 30)
+	press(m, "p")
+	has(t, m, "─ panes ─", "split, close, zoom", "v  split right", "h  resize left", "↻", "esc back · ⌫ back")
+	lacks(t, m, "two › Window")
+	press(m, "esc")
+	has(t, m, "layers", "two › Window")
+	press(m, "w", "backspace")
+	has(t, m, "layers")
+	if cmd := press(m, "backspace"); quits(cmd) {
+		t.Error("⌫ on the root closed the overlay")
+	}
+}
+
+func TestEscClosesFromRootAndFocusesTarget(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	if !quits(press(m, "esc")) {
+		t.Fatal("esc on the root did not quit")
+	}
+	if c := f.Calls[len(f.Calls)-1]; c.Method != "session.focus_block" || c.Args["block_id"] != target {
+		t.Errorf("last call %+v, want focus of the target", c)
+	}
+}
+
+func TestFilterNarrowsAndEscClearsFirst(t *testing.T) {
+	m, _ := newModel(t, 90, 30)
+	press(m, "p", "/")
+	typeText(m, "resize")
+	has(t, m, "h  resize left", "/resize")
+	lacks(t, m, "split right")
+	press(m, "enter")
+	has(t, m, "esc clear filter")
+	press(m, "esc")
+	has(t, m, "split right", "─ panes ─")
+	press(m, "esc")
+	has(t, m, "two › Window")
+}
+
+func TestFilterMatchesHintsAndDropsEmptySections(t *testing.T) {
+	m, _ := newModel(t, 90, 30)
+	press(m, "/")
+	typeText(m, "reorder")
+	has(t, m, "t  tabs")
+	lacks(t, m, "tools", "n  navigation")
+	press(m, "esc")
+	has(t, m, "tools", "n  navigation")
+}
+
+func TestRepeatItemStays(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	cmd := press(m, "n", "l")
+	if quits(cmd) || m.Done {
+		t.Fatal("a repeat item closed the overlay")
+	}
+	if m.ctx.Target != other {
+		t.Errorf("target %s, want the right pane", m.ctx.Target)
+	}
+	if got := strings.Join(methods(f), " "); got != "session.focus_block session.focus_block" {
+		t.Errorf("calls %s", got)
+	}
+	has(t, m, "─ navigation ─")
+	if f.Calls[len(f.Calls)-1].Method != "session.view" {
+		t.Error("the view was not read again after the action")
+	}
+}
+
+func TestOneShotFocusesTargetAndQuits(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	if !quits(press(m, "p", "z")) {
+		t.Fatal("zoom did not quit")
+	}
+	want := "session.zoom_block session.focus_block"
+	if got := strings.Join(methods(f), " "); got != want {
+		t.Errorf("calls %s, want %s", got, want)
+	}
+}
+
+func TestCloseOnlyDoesNotRefocus(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	if !quits(press(m, "p", "x")) {
+		t.Fatal("close pane did not quit")
+	}
+	if got := strings.Join(methods(f), " "); got != "block.close" {
+		t.Errorf("calls %s", got)
+	}
+}
+
+func TestRenamePromptSendsTypedLabel(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	press(m, "p", "n")
+	has(t, m, "pane name", "> shell", "enter run · esc cancel")
+	press(m, "ctrl+u")
+	typeText(m, "logs")
+	if !quits(press(m, "enter")) {
+		t.Fatal("rename did not quit")
+	}
+	c := f.Calls[0]
+	if c.Method != "session.set_block_label" || c.Args["label"] != "logs" || c.Args["block_id"] != target {
+		t.Errorf("call %+v", c)
+	}
+}
+
+func TestPromptEscCancels(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	press(m, "t", "r", "esc")
+	has(t, m, "─ tabs ─", "r  rename tab")
+	if len(methods(f)) != 0 {
+		t.Errorf("calls %v", methods(f))
+	}
+}
+
+func TestConfirmCloseSession(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	press(m, "w", "x")
+	has(t, m, "close this session? (y/n)", "y yes · n no")
+	press(m, "n")
+	if len(methods(f)) != 0 {
+		t.Errorf("n ran something: %v", methods(f))
+	}
+	if !quits(press(m, "x", "y")) {
+		t.Fatal("y did not quit")
+	}
+	if got := strings.Join(methods(f), " "); got != "session.destroy" {
+		t.Errorf("calls %s", got)
+	}
+}
+
+func TestFailingActionShowsMessageAndStays(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	f.Errors["session.zoom_block"] = errors.New("session.zoom_block: no such block")
+	if quits(press(m, "p", "z")) {
+		t.Fatal("a failing action closed the overlay")
+	}
+	has(t, m, "session.zoom_block: no such block", "─ panes ─")
+}
+
+func TestScrollPositionWhenRowsOverflow(t *testing.T) {
+	m, _ := newModel(t, 60, 10)
+	press(m, "w") // 12 rows, budget 10-2-2 = 6
+	has(t, m, "6/12", "n  new session")
+	press(m, "down")
+	has(t, m, "7/12")
+	lacks(t, m, "n  new session")
+	press(m, "pgdown", "pgdown", "pgdown")
+	has(t, m, "12/12", "9  show session 9")
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 40})
+	lacks(t, m, "/12")
+}
+
+func TestNarrowRowsCutByPhrasesNeverPastFrame(t *testing.T) {
+	m, _ := newModel(t, 44, 30)
+	has(t, m, "move focus, swap panes")
+	lacks(t, m, "move focus, swap panes, switch", "…")
+	for i, l := range strings.Split(m.View(), "\n") {
+		if w := len([]rune(l)); w != 44 {
+			t.Errorf("line %d is %d wide: %q", i, w, l)
+		}
+	}
+	m.Update(tea.WindowSizeMsg{Width: 8, Height: 6})
+	for i, l := range strings.Split(m.View(), "\n") {
+		if w := len([]rune(l)); w != 8 {
+			t.Errorf("tiny: line %d is %d wide: %q", i, w, l)
+		}
+	}
+}
+
+func TestCtrlCClosesFromAPrompt(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	press(m, "p", "n")
+	if !quits(press(m, "ctrl+c")) {
+		t.Fatal("ctrl+c did not quit")
+	}
+	if got := strings.Join(methods(f), " "); got != "session.focus_block" {
+		t.Errorf("calls %s", got)
+	}
+}
+
+func TestFailedRefocusIsShownThenCloseLeaves(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	f.Errors["session.focus_block"] = errors.New("session.focus_block: gone")
+	if quits(press(m, "esc")) {
+		t.Fatal("quit although the refocus failed")
+	}
+	has(t, m, "session.focus_block: gone")
+	if !quits(press(m, "esc")) {
+		t.Fatal("second close did not quit")
+	}
+}

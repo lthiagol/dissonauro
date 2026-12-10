@@ -92,6 +92,25 @@ An item does one of these:
 Add `stay = true` to keep the layer open after the item runs. To turn a
 default tool off, pass your own `tools` list.
 
+## The overlay
+
+`dissonauro overlay --target <block>` is a managr-style TUI that runs in a
+float and acts on the target pane through the Rex API (`docs/overlay.md`).
+The launcher opens it with the target set to the focused pane; its own block
+comes from `$REX_BLOCK`. Run by hand, it needs a block id:
+
+```sh
+dissonauro overlay --target "$REX_BLOCK"
+```
+
+The root shows `session › tab › pane` of the target, then the `layers` and
+`tools` sections; a key opens a layer or runs an item. One-shot items close
+the overlay (focusing the target), `↻` items keep it open. In every screen:
+`esc` clears the filter, else goes back, else closes; `⌫` back; `ctrl+c`
+close; `/` filter (`enter` keeps it); `↑ ↓ pgup pgdn ctrl+d ctrl+u` scroll.
+Renames ask for the name (prefilled), closing a session asks y/n. Errors
+show on the message line and the overlay stays open.
+
 ## How it maps to Rex
 
 | managr (Herdr) | dissonauro (Rex) |

@@ -17,6 +17,17 @@ const (
 	AskConfirm     // y/n; the action gets "y" or "n"
 )
 
+// Current names the value a text prompt starts with, so a rename edits the
+// name it replaces.
+type Current int
+
+const (
+	CurrentNone Current = iota
+	CurrentPane
+	CurrentTab
+	CurrentSession
+)
+
 // Item is one row of a layer.
 type Item struct {
 	Key  string
@@ -26,6 +37,8 @@ type Item struct {
 	Ask    Ask
 	// Prompt is the question shown when Ask is not AskNothing.
 	Prompt string
+	// Current is the value the text prompt is prefilled with.
+	Current Current
 	// Layer, when set, opens that layer instead of running an action.
 	Layer string
 	Run   actions.Func
@@ -128,7 +141,7 @@ func All() []Layer {
 				{Key: "s", Desc: "split down", Run: actions.SplitDown},
 				{Key: "x", Desc: "close pane", Run: actions.ClosePane},
 				{Key: "z", Desc: "zoom / unzoom", Run: actions.Zoom},
-				{Key: "n", Desc: "rename pane", Ask: AskText, Prompt: "pane name", Run: actions.RenamePane},
+				{Key: "n", Desc: "rename pane", Ask: AskText, Prompt: "pane name", Current: CurrentPane, Run: actions.RenamePane},
 				{Key: "c", Desc: "clear pane", Run: actions.ClearPane},
 				{Key: "f", Desc: "float this pane", Run: actions.FloatPane},
 				{Key: "h", Desc: "resize left", Repeat: true, Run: actions.Resize(view.Left)},
@@ -142,7 +155,7 @@ func All() []Layer {
 			Hint: "create, rename, close and switch",
 			Items: append([]Item{
 				{Key: "n", Desc: "new session", Ask: AskText, Prompt: "session name", Run: actions.NewSession},
-				{Key: "r", Desc: "rename session", Ask: AskText, Prompt: "session name", Run: actions.RenameSession},
+				{Key: "r", Desc: "rename session", Ask: AskText, Prompt: "session name", Current: CurrentSession, Run: actions.RenameSession},
 				{Key: "x", Desc: "close session", Ask: AskConfirm, Prompt: "close this session?", Run: actions.CloseSession},
 			}, digits("show session %d", false, actions.ShowSession)...),
 		},
@@ -151,7 +164,7 @@ func All() []Layer {
 			Hint: "create, rename, close, switch and reorder",
 			Items: append([]Item{
 				{Key: "n", Desc: "new tab", Run: actions.NewTab},
-				{Key: "r", Desc: "rename tab", Ask: AskText, Prompt: "tab name", Run: actions.RenameTab},
+				{Key: "r", Desc: "rename tab", Ask: AskText, Prompt: "tab name", Current: CurrentTab, Run: actions.RenameTab},
 				{Key: "x", Desc: "close tab", Run: actions.CloseTab},
 				{Key: "<", Desc: "move tab back", Repeat: true, Run: actions.MoveTabBack},
 				{Key: ">", Desc: "move tab forward", Repeat: true, Run: actions.MoveTabForward},

@@ -1,0 +1,353 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/lthiagol/dissonauro/internal/layers"
+)
+
+// Colours are ANSI 0–15, so the terminal's (Rex's) theme applies.
+var (
+	accent  = lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
+	dim     = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+	heading = lipgloss.NewStyle().Bold(true)
+	errText = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
+)
+
+// row is one line of a list: key, label and hint in aligned columns.
+type row struct {
+	key, label, hint string
+	// also are more keys and words the filter matches (a tool's split key).
+	also []string
+}
+
+func (r row) matches(q string) bool {
+	if q == "" {
+		return true
+	}
+	q = strings.ToLower(q)
+	for _, s := range append([]string{r.key, r.label, r.hint}, r.also...) {
+		if strings.Contains(strings.ToLower(s), q) {
+			return true
+		}
+	}
+	return false
+}
+
+// section is a heading and its rows; one with no rows is not drawn.
+type section struct {
+	title string
+	rows  []row
+}
+
+func (m *Model) sections() []section {
+	if m.layer != nil {
+		var rows []row
+		for _, it := range m.layer.Items {
+			r := row{key: it.Key, label: it.Desc}
+			if it.Repeat {
+				r.hint = "↻"
+			}
+			rows = append(rows, r)
+		}
+		return []section{{rows: rows}}
+	}
+	var ls, ts []row
+	for _, l := range m.root.Layers {
+		ls = append(ls, row{key: l.Key, label: l.Title, hint: l.Hint})
+	}
+	tools := m.root.Tools
+	for i := 0; i < len(tools); i++ {
+		r := row{key: tools[i].Key, label: tools[i].Desc}
+		// A tool and its split variant share a row, as in managr.
+		if i+1 < len(tools) && tools[i+1].Desc == tools[i].Desc+" in a split" {
+			r.hint = tools[i+1].Key + " in a split"
+			r.also = []string{tools[i+1].Key}
+			i++
+		}
+		ts = append(ts, r)
+	}
+	return []section{{"layers", ls}, {"tools", ts}}
+}
+
+// body is the scrolling part of the screen, fitted to the frame.
+func (m *Model) body() []string {
+	cw := m.contentWidth()
+	secs := m.sections()
+	labelW := 0
+	for _, s := range secs {
+		for _, r := range s.rows {
+			labelW = max(labelW, lipgloss.Width(r.label))
+		}
+	}
+	var lines []string
+	for _, s := range secs {
+		var rows []string
+		for _, r := range s.rows {
+			if r.matches(m.filter) {
+				rows = append(rows, fitRow(r, labelW, cw))
+			}
+		}
+		if len(rows) == 0 {
+			continue
+		}
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		if s.title != "" {
+			lines = append(lines, heading.Render(cut(s.title, cw)))
+		}
+		lines = append(lines, rows...)
+	}
+	if len(lines) == 0 && m.filter != "" {
+		lines = append(lines, dim.Render(cut("nothing matches", cw)))
+	}
+	return lines
+}
+
+// fitRow draws a row in cw columns. What does not fit goes in managr's
+// order: the hint by whole phrases, then the label by whole words; nothing is
+// cut mid-word or with an ellipsis.
+func fitRow(r row, labelW, cw int) string {
+	label, hint := r.label, r.hint
+	width := func() int {
+		w := lipgloss.Width(r.key) + 2 + lipgloss.Width(label)
+		if hint != "" {
+			w = lipgloss.Width(r.key) + 2 + labelW + 2 + lipgloss.Width(hint)
+		}
+		return w
+	}
+	if width() > cw {
+		hint = longestPrefix(phrases(r.hint), func(h string) bool {
+			return lipgloss.Width(r.key)+2+labelW+2+lipgloss.Width(h) <= cw
+		})
+	}
+	if width() > cw {
+		label = longestPrefix(words(r.label), func(l string) bool {
+			return lipgloss.Width(r.key)+2+lipgloss.Width(l) <= cw
+		})
+	}
+	s := accent.Render(r.key) + "  " + label
+	if hint != "" {
+		s += strings.Repeat(" ", labelW-lipgloss.Width(label)) + "  " + dim.Render(hint)
+	}
+	return ansi.Truncate(s, cw, "")
+}
+
+// phrases are the prefixes of a hint that end at a comma or an " and ".
+func phrases(s string) []string {
+	var ps []string
+	for i := range s {
+		if strings.HasPrefix(s[i:], ", ") || strings.HasPrefix(s[i:], " and ") {
+			ps = append(ps, s[:i])
+		}
+	}
+	return append(ps, s)
+}
+
+// words are the prefixes of s that end at a space.
+func words(s string) []string {
+	var ws []string
+	for i := range s {
+		if s[i] == ' ' {
+			ws = append(ws, s[:i])
+		}
+	}
+	return append(ws, s)
+}
+
+// longestPrefix is the longest of the ascending prefixes that fits, or "".
+func longestPrefix(prefixes []string, fits func(string) bool) string {
+	best := ""
+	for _, p := range prefixes {
+		if fits(p) {
+			best = p
+		}
+	}
+	return best
+}
+
+func cut(s string, w int) string { return ansi.Truncate(s, max(w, 0), "") }
+
+// header is the fixed part above the list: the root's context line and a
+// blank line, or a layer's hint.
+func (m *Model) header() []string {
+	cw := m.contentWidth()
+	if m.layer != nil {
+		if h := longestPrefix(phrases(m.layer.Hint), func(h string) bool { return lipgloss.Width(h) <= cw }); h != "" {
+			return []string{dim.Render(h), ""}
+		}
+		return nil
+	}
+	if c := m.contextLine(cw); c != "" {
+		return []string{c, ""}
+	}
+	return nil
+}
+
+// contextLine is `session › tab › pane` of the target, giving up parts whole
+// from the right; no line when the session alone does not fit.
+func (m *Model) contextLine(cw int) string {
+	if m.view == nil {
+		return ""
+	}
+	parts := []string{m.view.Label}
+	if w, _ := m.view.Locate(m.ctx.Target); w != nil {
+		parts = append(parts, w.Label)
+		if b := m.targetBlock(); b != nil {
+			parts = append(parts, b.Label)
+		}
+	}
+	for n := len(parts); n > 0; n-- {
+		if s := strings.Join(parts[:n], " › "); lipgloss.Width(s) <= cw && parts[0] != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// footer names the keys that work on this screen.
+func (m *Model) footer() []string {
+	switch {
+	case m.prompt != nil && m.prompt.item.Ask == layers.AskConfirm:
+		return []string{"y yes", "n no"}
+	case m.prompt != nil:
+		return []string{"enter run", "esc cancel"}
+	case m.filtering:
+		return []string{"enter keep", "esc clear"}
+	}
+	esc := "esc close"
+	if m.filter != "" {
+		esc = "esc clear filter"
+	} else if m.layer != nil {
+		esc = "esc back"
+	}
+	f := []string{esc}
+	if m.layer != nil {
+		f = append(f, "⌫ back")
+	}
+	return append(f, "/ filter", "ctrl+c close")
+}
+
+// tail is what goes under the list: the filter and the message.
+func (m *Model) tail() []string {
+	cw := m.contentWidth()
+	var t []string
+	if m.filtering || m.filter != "" {
+		cursor := ""
+		if m.filtering {
+			cursor = "█"
+		}
+		t = append(t, cutLeft("/"+m.filter+cursor, cw))
+	}
+	if m.msg != "" {
+		t = append(t, errText.Render(cut(m.msg, cw)))
+	}
+	return t
+}
+
+// cutLeft keeps the end of s, where the user is typing.
+func cutLeft(s string, w int) string {
+	r := []rune(s)
+	for len(r) > 0 && lipgloss.Width(string(r)) > w {
+		r = r[1:]
+	}
+	return string(r)
+}
+
+func (m *Model) contentWidth() int { return max(m.width-4, 0) }
+
+// budget is how many list rows fit between the chrome.
+func (m *Model) budget() int {
+	return max(m.height-2-len(m.header())-len(m.tail()), 0)
+}
+
+func (m *Model) promptLines() []string {
+	cw := m.contentWidth()
+	p := m.prompt
+	if p.item.Ask == layers.AskConfirm {
+		return []string{cut(p.item.Prompt+" (y/n)", cw)}
+	}
+	return []string{cut(p.item.Prompt, cw), "", cutLeft("> "+string(p.value)+"█", cw)}
+}
+
+func (m *Model) View() string {
+	if m.width < 4 || m.height < 2 {
+		return ""
+	}
+	title := ""
+	if m.layer != nil {
+		title = m.layer.Title
+	}
+	lines := m.header()
+	pos := ""
+	if m.prompt != nil {
+		lines = append(lines, m.promptLines()...)
+		if m.msg != "" {
+			lines = append(lines, "", errText.Render(cut(m.msg, m.contentWidth())))
+		}
+	} else {
+		body := m.body()
+		b := m.budget()
+		end := min(m.offset+b, len(body))
+		lines = append(lines, body[min(m.offset, end):end]...)
+		for len(lines) < m.height-2-len(m.tail()) {
+			lines = append(lines, "")
+		}
+		lines = append(lines, m.tail()...)
+		if len(body) > b {
+			pos = fmt.Sprintf("%d/%d", end, len(body))
+		}
+	}
+	for len(lines) < m.height-2 {
+		lines = append(lines, "")
+	}
+	lines = lines[:m.height-2]
+
+	out := []string{m.topBorder(title)}
+	cw := m.contentWidth()
+	side := dim.Render("│")
+	for _, l := range lines {
+		l = ansi.Truncate(l, cw, "")
+		out = append(out, side+" "+l+strings.Repeat(" ", cw-lipgloss.Width(l))+" "+side)
+	}
+	out = append(out, m.bottomBorder(pos))
+	return strings.Join(out, "\n")
+}
+
+func (m *Model) topBorder(title string) string {
+	inner := m.width - 2
+	if title == "" || lipgloss.Width(title)+3 > inner {
+		return dim.Render("╭" + strings.Repeat("─", inner) + "╮")
+	}
+	rest := inner - 3 - lipgloss.Width(title)
+	return dim.Render("╭─ ") + accent.Render(title) + dim.Render(" "+strings.Repeat("─", rest)+"╮")
+}
+
+// bottomBorder holds the footer on the left and the position on the right;
+// footer parts go from the right when they do not fit.
+func (m *Model) bottomBorder(pos string) string {
+	inner := m.width - 2
+	right := "─"
+	if pos != "" {
+		right = " " + pos + " ─"
+	}
+	if lipgloss.Width(right)+1 > inner {
+		right = ""
+	}
+	f := m.footer()
+	left := ""
+	for n := len(f); n > 0; n-- {
+		s := "─ " + strings.Join(f[:n], " · ") + " "
+		if lipgloss.Width(s)+lipgloss.Width(right) <= inner {
+			left = s
+			break
+		}
+	}
+	fill := max(inner-lipgloss.Width(left)-lipgloss.Width(right), 0)
+	return dim.Render("╰" + left + strings.Repeat("─", fill) + right + "╯")
+}
