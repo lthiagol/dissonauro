@@ -1,0 +1,24 @@
+# install links the module into Rex's config dir and adds one line to init.lua.
+REX_DIR ?= $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/rex
+INIT    := $(REX_DIR)/init.lua
+LINE    := require("dissonauro").setup({}) -- dissonauro
+
+.PHONY: install uninstall reload test
+
+install:
+	mkdir -p "$(REX_DIR)"
+	ln -sfn "$(CURDIR)/lua/dissonauro" "$(REX_DIR)/dissonauro"
+	touch "$(INIT)"
+	grep -q -- '-- dissonauro$$' "$(INIT)" || echo '$(LINE)' >> "$(INIT)"
+	$(MAKE) reload
+
+uninstall:
+	rm -f "$(REX_DIR)/dissonauro"
+	[ ! -f "$(INIT)" ] || sed -i.bak '/-- dissonauro$$/d' "$(INIT)"
+	$(MAKE) reload
+
+reload:
+	rex config reload
+
+test:
+	./scripts/sandbox-test.sh
