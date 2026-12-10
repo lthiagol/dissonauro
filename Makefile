@@ -3,7 +3,18 @@ REX_DIR ?= $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/rex
 INIT    := $(REX_DIR)/init.lua
 LINE    := require("dissonauro").setup({}) -- dissonauro
 
-.PHONY: install uninstall reload test
+BIN_DIR ?= $(HOME)/.local/bin
+
+.PHONY: install uninstall reload test build install-bin
+
+# build compiles the overlay binary into ./bin.
+build:
+	go build -o bin/dissonauro ./cmd/dissonauro
+
+# install-bin puts the overlay on this server's PATH (~/.local/bin).
+install-bin: build
+	mkdir -p "$(BIN_DIR)"
+	install -m 755 bin/dissonauro "$(BIN_DIR)/dissonauro"
 
 install:
 	mkdir -p "$(REX_DIR)"

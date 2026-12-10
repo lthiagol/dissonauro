@@ -5,10 +5,19 @@ A layered keymap for [Rex](https://rex.dev), the idea of
 **mode** and each item is one key. Tools such as lazygit open in **floating
 panes** that you can toggle and that keep running when hidden.
 
-It is a Lua module loaded by Rex's `init.lua`, so there is nothing to build
-and nothing runs outside Rex.
+The leader opens the overlay, a managr-style TUI (`dissonauro`, Go) in a
+float; the Lua modes stay as a fast path on their own key.
 
 ## Install
+
+Two parts: the `dissonauro` binary on the server that holds your sessions,
+and the Lua module on the machine running the Rex app.
+
+On the server, from the repo (needs `~/.local/bin` on the login PATH):
+
+```sh
+make install-bin   # builds ./bin/dissonauro and installs it into ~/.local/bin
+```
 
 Key bindings come from the config of the machine running the **Rex app**, not
 from the server you are connected to. The app reads its own
@@ -32,12 +41,18 @@ On the machine with the repo:
 ```sh
 make install     # links lua/dissonauro into ~/.config/rex and adds the require line (local app only)
 make uninstall   # removes both
-make test        # runs the module in a throwaway Rex server
+make build       # builds ./bin/dissonauro
+make test        # runs the module and the overlay in a throwaway Rex server
 ```
 
 ## Keys
 
-`ctrl+a` then `space` opens the root. In every layer:
+| Key | Does |
+| --- | --- |
+| `ctrl+a` `space` | open the overlay (see "The overlay") |
+| `ctrl+a` `a` | enter the modes' root (below) |
+
+In every layer of the modes:
 
 | Key | Does |
 | --- | --- |
@@ -69,7 +84,9 @@ action is also in the command palette, under "Managr".
 
 ```lua
 require("dissonauro").setup({
-  leader = "ctrl+a > space",
+  leader = "ctrl+a > space",                 -- opens the overlay
+  modes_leader = "ctrl+a > a",              -- enters the modes' root
+  overlay_bounds = { 0.15, 0.15, 0.7, 0.7 },
   float_bounds = { 0.05, 0.05, 0.9, 0.9 },   -- x, y, w, h as fractions of the tab
   extra_tools = {
     { key = "u", name = "gitui", cmd = { "gitui" } },
@@ -96,7 +113,8 @@ default tool off, pass your own `tools` list.
 
 `dissonauro overlay --target <block>` is a managr-style TUI that runs in a
 float and acts on the target pane through the Rex API (`docs/overlay.md`).
-The launcher opens it with the target set to the focused pane; its own block
+The launcher (`dz_overlay`, on the leader) opens it with the target set to
+the focused pane, or focuses the window's overlay if one is open; its own block
 comes from `$REX_BLOCK`. Run by hand, it needs a block id:
 
 ```sh

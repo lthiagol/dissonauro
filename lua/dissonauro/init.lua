@@ -1,8 +1,9 @@
 -- dissonauro: a layered keymap for Rex, built on Rex modes.
 --
---   require("dissonauro").setup({ leader = "ctrl+a > space" })
+--   require("dissonauro").setup({ leader = "ctrl+a > space", modes_leader = "ctrl+a > a" })
 --
--- Every layer is a Rex mode (dz, dz-panes, ...). The leader enters the root.
+-- The leader opens the overlay (dz_overlay). Every layer is also a Rex mode
+-- (dz, dz-panes, ...); modes_leader enters the root.
 -- In every layer:  esc back (root: close) · ctrl+c close · ? key hints ·
 -- space a picker of the layer's items (the root's lists every layer).
 
@@ -172,6 +173,8 @@ end
 function M.setup(user)
   local opts = util.merge({
     leader = "ctrl+a > space",
+    modes_leader = "ctrl+a > a",
+    overlay_bounds = { 0.15, 0.15, 0.7, 0.7 },
     float_bounds = { 0.05, 0.05, 0.9, 0.9 },
   }, user)
   local tools = {}
@@ -193,7 +196,13 @@ function M.setup(user)
     end
   end
 
-  rex.bind(opts.leader, "client.mode.enter", { name = "dz" })
+  -- The leader opens the overlay; the modes stay as a fast path.
+  rex.action({
+    name = "dz_overlay", title = "Managr", category = CATEGORY,
+    run = function(ctx) return floats.overlay(ctx, opts.overlay_bounds, opts.overlay_test) end,
+  })
+  rex.bind(opts.leader, "dz_overlay")
+  rex.bind(opts.modes_leader, "client.mode.enter", { name = "dz" })
 
   rex.action({
     name = "dz_back", title = "Back", category = CATEGORY,
