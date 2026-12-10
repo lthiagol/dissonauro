@@ -59,7 +59,7 @@ func overlay(args []string) int {
 	}
 	ctx := &actions.Ctx{Client: client, Target: *target, Self: os.Getenv("REX_BLOCK")}
 	m := ui.New(ctx, layers.NewRoot(layers.Tools(exec.LookPath)), v)
-	if _, err := tea.NewProgram(m, tea.WithAltScreen()).Run(); err != nil {
+	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "dissonauro:", err)
 		return 1
 	}

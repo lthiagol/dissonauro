@@ -74,8 +74,14 @@ func (m *Model) sections() []section {
 	return []section{{"layers", ls}, {"tools", ts}}
 }
 
+// line is one line inside the frame. key is the key of the row drawn on it,
+// so a click on the line does what that key does; "" for anything else.
+type line struct {
+	text, key string
+}
+
 // body is the scrolling part of the screen, fitted to the frame.
-func (m *Model) body() []string {
+func (m *Model) body() []line {
 	cw := m.contentWidth()
 	secs := m.sections()
 	labelW := 0
@@ -84,27 +90,27 @@ func (m *Model) body() []string {
 			labelW = max(labelW, lipgloss.Width(r.label))
 		}
 	}
-	var lines []string
+	var lines []line
 	for _, s := range secs {
-		var rows []string
+		var rows []line
 		for _, r := range s.rows {
 			if r.matches(m.filter) {
-				rows = append(rows, fitRow(r, labelW, cw))
+				rows = append(rows, line{fitRow(r, labelW, cw), r.key})
 			}
 		}
 		if len(rows) == 0 {
 			continue
 		}
 		if len(lines) > 0 {
-			lines = append(lines, "")
+			lines = append(lines, line{})
 		}
 		if s.title != "" {
-			lines = append(lines, heading.Render(cut(s.title, cw)))
+			lines = append(lines, line{text: heading.Render(cut(s.title, cw))})
 		}
 		lines = append(lines, rows...)
 	}
 	if len(lines) == 0 && m.filter != "" {
-		lines = append(lines, dim.Render(cut("nothing matches", cw)))
+		lines = append(lines, line{text: dim.Render(cut("nothing matches", cw))})
 	}
 	return lines
 }
@@ -275,6 +281,44 @@ func (m *Model) promptLines() []string {
 	return []string{cut(p.item.Prompt, cw), "", cutLeft("> "+string(p.value)+"█", cw)}
 }
 
+func plain(ss []string) []line {
+	ls := make([]line, len(ss))
+	for i, s := range ss {
+		ls[i] = line{text: s}
+	}
+	return ls
+}
+
+// inside is the height-2 lines between the borders and the list position for
+// the bottom border. View draws it and a click is looked up in it, so what
+// is hit is what was drawn.
+func (m *Model) inside() ([]line, string) {
+	lines := plain(m.header())
+	pos := ""
+	if m.prompt != nil {
+		lines = append(lines, plain(m.promptLines())...)
+		if m.msg != "" {
+			lines = append(lines, line{}, line{text: errText.Render(cut(m.msg, m.contentWidth()))})
+		}
+	} else {
+		body := m.body()
+		b := m.budget()
+		end := min(m.offset+b, len(body))
+		lines = append(lines, body[min(m.offset, end):end]...)
+		for len(lines) < m.height-2-len(m.tail()) {
+			lines = append(lines, line{})
+		}
+		lines = append(lines, plain(m.tail())...)
+		if len(body) > b {
+			pos = fmt.Sprintf("%d/%d", end, len(body))
+		}
+	}
+	for len(lines) < m.height-2 {
+		lines = append(lines, line{})
+	}
+	return lines[:m.height-2], pos
+}
+
 func (m *Model) View() string {
 	if m.width < 4 || m.height < 2 {
 		return ""
@@ -283,36 +327,13 @@ func (m *Model) View() string {
 	if m.layer != nil {
 		title = m.layer.Title
 	}
-	lines := m.header()
-	pos := ""
-	if m.prompt != nil {
-		lines = append(lines, m.promptLines()...)
-		if m.msg != "" {
-			lines = append(lines, "", errText.Render(cut(m.msg, m.contentWidth())))
-		}
-	} else {
-		body := m.body()
-		b := m.budget()
-		end := min(m.offset+b, len(body))
-		lines = append(lines, body[min(m.offset, end):end]...)
-		for len(lines) < m.height-2-len(m.tail()) {
-			lines = append(lines, "")
-		}
-		lines = append(lines, m.tail()...)
-		if len(body) > b {
-			pos = fmt.Sprintf("%d/%d", end, len(body))
-		}
-	}
-	for len(lines) < m.height-2 {
-		lines = append(lines, "")
-	}
-	lines = lines[:m.height-2]
+	lines, pos := m.inside()
 
 	out := []string{m.topBorder(title)}
 	cw := m.contentWidth()
 	side := dim.Render("│")
-	for _, l := range lines {
-		l = ansi.Truncate(l, cw, "")
+	for _, ln := range lines {
+		l := ansi.Truncate(ln.text, cw, "")
 		out = append(out, side+" "+l+strings.Repeat(" ", cw-lipgloss.Width(l))+" "+side)
 	}
 	out = append(out, m.bottomBorder(pos))
@@ -328,25 +349,62 @@ func (m *Model) topBorder(title string) string {
 	return dim.Render("╭─ ") + accent.Render(title) + dim.Render(" "+strings.Repeat("─", rest)+"╮")
 }
 
-// bottomBorder holds the footer on the left and the position on the right;
-// footer parts go from the right when they do not fit.
-func (m *Model) bottomBorder(pos string) string {
-	inner := m.width - 2
+// shownFooter is the footer parts that fit beside right in the bottom border.
+func (m *Model) shownFooter(right string) []string {
+	f := m.footer()
+	for n := len(f); n > 0; n-- {
+		s := "─ " + strings.Join(f[:n], " · ") + " "
+		if lipgloss.Width(s)+lipgloss.Width(right) <= m.width-2 {
+			return f[:n]
+		}
+	}
+	return nil
+}
+
+// posRight is the right end of the bottom border: the position, if any.
+func (m *Model) posRight(pos string) string {
 	right := "─"
 	if pos != "" {
 		right = " " + pos + " ─"
 	}
-	if lipgloss.Width(right)+1 > inner {
+	if lipgloss.Width(right)+1 > m.width-2 {
 		right = ""
 	}
-	f := m.footer()
-	left := ""
-	for n := len(f); n > 0; n-- {
-		s := "─ " + strings.Join(f[:n], " · ") + " "
-		if lipgloss.Width(s)+lipgloss.Width(right) <= inner {
-			left = s
-			break
+	return right
+}
+
+// footerAt is the key of the footer part drawn at column x, or "".
+// The bottom border starts "╰─ ", parts are joined by " · ".
+func (m *Model) footerAt(x int) string {
+	_, pos := m.inside()
+	col := 3
+	for _, part := range m.shownFooter(m.posRight(pos)) {
+		w := lipgloss.Width(part)
+		if x >= col && x < col+w {
+			return footerKey(part)
 		}
+		col += w + 3
+	}
+	return ""
+}
+
+// footerKey is the key a footer part names: its first word.
+func footerKey(part string) string {
+	k, _, _ := strings.Cut(part, " ")
+	if k == "⌫" {
+		return "backspace"
+	}
+	return k
+}
+
+// bottomBorder holds the footer on the left and the position on the right;
+// footer parts go from the right when they do not fit.
+func (m *Model) bottomBorder(pos string) string {
+	inner := m.width - 2
+	right := m.posRight(pos)
+	left := ""
+	if f := m.shownFooter(right); len(f) > 0 {
+		left = "─ " + strings.Join(f, " · ") + " "
 	}
 	fill := max(inner-lipgloss.Width(left)-lipgloss.Width(right), 0)
 	return dim.Render("╰" + left + strings.Repeat("─", fill) + right + "╯")

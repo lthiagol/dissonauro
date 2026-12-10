@@ -1,9 +1,10 @@
 # The overlay
 
 A managr-style overlay for Rex: the leader opens a floating pane running our own
-TUI, which draws the layers and runs actions through the Rex server's API. The
-Lua modes (`lua/dissonauro`) stay as a fast path; the overlay only adds actions,
-and no Rex shortcut changes.
+TUI, which draws the layers and runs actions through the Rex server's API.
+Everything lives in that binary on the server; the Lua module
+(`lua/dissonauro`) is only the launcher, so the copy on each app machine rarely
+changes. The overlay works by keys and by taps (see Mouse).
 
 ## Shape
 
@@ -25,7 +26,11 @@ server holding the session (raphael) ── session.new_layer: a float running
   the program is found on the PATH its startup files set).
   `rex.session` calls go to the server that holds the session (`ctx.server`),
   so this works from the Mac config. If a `dz:overlay` float already exists in
-  the window, focus it instead of opening a second one.
+  the window, focus it instead of opening a second one. `setup{ leader,
+  overlay_bounds }` binds the leader (default `ctrl+a > space`) to it; the
+  action is titled "Managr" (category "Managr"), so the command palette opens
+  the overlay on devices without the leader. The module has nothing else:
+  no Rex modes, no Lua tools, no pickers.
 - **Binary.** `dissonauro` (Go, `cmd/dissonauro`), installed on the server
   with `make install-bin` into `~/.local/bin`, which must be on the login PATH
   of the server's account.
@@ -124,13 +129,32 @@ report.
 
 ### Tools
 
-A tool is a float labelled `dz:<name>` (the same label the Lua module uses, so
-both find each other's floats). Pressing its key: no float in the target's
+A tool is a float labelled `dz:<name>`, found again by that label. Pressing its key: no float in the target's
 window → `new_layer` (bounds `{0.05,0.05,0.9,0.9}`, focus, command the tool's
 argv, cwd the target's) ; a minimized one → `set_layer_state` normal + focus;
 a visible one → focus it. The overlay then exits without refocusing the target.
 A tool whose program is not on the overlay's PATH (`exec.LookPath`) is not
 listed (the overlay runs on the same machine as the tool).
+
+## Mouse
+
+Rex passes touch to the terminal as mouse events, so on an iPad or iPhone a tap
+is enough. The overlay turns on mouse reporting (cell motion: clicks and the
+wheel).
+
+- A left click, acted on at release, on a row does what the row's key does:
+  on the root a layer row opens the layer and a tool row toggles the tool's
+  float (the split stays on the shifted key); in a layer it runs the item
+  (asking first if the item asks).
+- The wheel scrolls the list a row at a time.
+- The footer's parts are clickable and do what their key does (`esc back` /
+  `esc close`, `⌫ back`, `/ filter`, `ctrl+c close`).
+- Clicks on blank space, headings, the context line and the borders do
+  nothing. In the input prompt and the y/n confirm, clicks do nothing: keys
+  only.
+
+Hit-testing uses the lines the renderer drew (same scroll offset, filter and
+frame), so a tap hits what is on screen.
 
 ## The look
 

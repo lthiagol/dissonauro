@@ -325,3 +325,174 @@ func TestFailedRefocusIsShownThenCloseLeaves(t *testing.T) {
 		t.Fatal("second close did not quit")
 	}
 }
+
+// lineOf is the screen row whose text contains s, or fails.
+func lineOf(t *testing.T, m *Model, s string) int {
+	t.Helper()
+	for y, l := range strings.Split(m.View(), "\n") {
+		if strings.Contains(l, s) {
+			return y
+		}
+	}
+	t.Fatalf("no line has %q:\n%s", s, m.View())
+	return -1
+}
+
+// tap is a left click released at (x, y), as Rex sends a tap.
+func tap(m *Model, x, y int) tea.Cmd {
+	m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	_, cmd := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	return cmd
+}
+
+func wheel(m *Model, b tea.MouseButton) {
+	m.Update(tea.MouseMsg{X: 5, Y: 5, Button: b, Action: tea.MouseActionPress})
+}
+
+func TestTapOnLayerRowOpensIt(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	tap(m, 20, lineOf(t, m, "p  panes"))
+	has(t, m, "─ panes ─")
+	if len(methods(f)) != 0 {
+		t.Errorf("calls %v", methods(f))
+	}
+}
+
+func TestPressAloneDoesNothing(t *testing.T) {
+	m, _ := newModel(t, 90, 30)
+	m.Update(tea.MouseMsg{X: 20, Y: lineOf(t, m, "p  panes"), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	has(t, m, "two › Window")
+}
+
+func TestTapOnItemRowRunsIt(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	press(m, "p")
+	if !quits(tap(m, 10, lineOf(t, m, "z  zoom"))) {
+		t.Fatal("tapping zoom did not quit")
+	}
+	if got := strings.Join(methods(f), " "); got != "session.zoom_block session.focus_block" {
+		t.Errorf("calls %s", got)
+	}
+}
+
+func TestTapOnToolRowTogglesTheFloat(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	if !quits(tap(m, 60, lineOf(t, m, "l  lazygit"))) {
+		t.Fatal("tapping lazygit did not quit")
+	}
+	if got := methods(f); len(got) == 0 || got[len(got)-1] != "session.new_layer" {
+		t.Errorf("calls %v, want a new_layer (not a split)", got)
+	}
+}
+
+func TestTapOnScrolledListHitsTheDrawnRow(t *testing.T) {
+	m, f := newModel(t, 60, 10)
+	press(m, "w", "pgdown", "pgdown", "pgdown")
+	y := lineOf(t, m, "9  show session 9")
+	f.Calls = nil
+	tap(m, 5, y)
+	if len(f.Dos) == 0 && len(methods(f)) == 0 {
+		t.Fatal("tap ran nothing")
+	}
+	// The same tap with the same rows as press "9" does.
+	m2, f2 := newModel(t, 60, 10)
+	press(m2, "w", "9")
+	if strings.Join(methods(f), " ") != strings.Join(methods(f2), " ") || len(f.Dos) != len(f2.Dos) {
+		t.Errorf("tap: %v %v; key 9: %v %v", methods(f), f.Dos, methods(f2), f2.Dos)
+	}
+}
+
+func TestTapOnBlankHeadingOrContextDoesNothing(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	for _, y := range []int{0, lineOf(t, m, "two › Window"), lineOf(t, m, "layers"), 2, 25} {
+		if cmd := tap(m, 10, y); cmd != nil {
+			t.Errorf("tap at line %d gave a command", y)
+		}
+	}
+	has(t, m, "two › Window", "layers")
+	if len(methods(f)) != 0 {
+		t.Errorf("calls %v", methods(f))
+	}
+}
+
+func TestTapOnFooterBackAndClose(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	press(m, "p")
+	tap(m, 5, 29) // "╰─ esc back · ..."
+	has(t, m, "two › Window")
+	b := strings.Split(m.View(), "\n")[29]
+	col := len([]rune(b[:strings.Index(b, "ctrl+c close")]))
+	if !quits(tap(m, col+2, 29)) {
+		t.Fatal("tapping ctrl+c close did not quit")
+	}
+	if c := f.Calls[len(f.Calls)-1]; c.Method != "session.focus_block" {
+		t.Errorf("last call %+v", c)
+	}
+}
+
+func TestTapInPromptDoesNothing(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	press(m, "p", "n")
+	for y := 0; y < 30; y++ {
+		if cmd := tap(m, 5, y); cmd != nil {
+			t.Errorf("tap at line %d in the prompt gave a command", y)
+		}
+	}
+	has(t, m, "pane name")
+	if len(methods(f)) != 0 {
+		t.Errorf("calls %v", methods(f))
+	}
+}
+
+func TestWheelScrolls(t *testing.T) {
+	m, _ := newModel(t, 60, 10)
+	press(m, "w")
+	has(t, m, "6/12")
+	wheel(m, tea.MouseButtonWheelDown)
+	has(t, m, "7/12")
+	wheel(m, tea.MouseButtonWheelUp)
+	has(t, m, "6/12")
+}
+
+func TestTapWhileFilteringEndsTheFilter(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	press(m, "/")
+	typeText(m, "pa")
+	tap(m, 20, lineOf(t, m, "p  panes"))
+	has(t, m, "─ panes ─")
+	lacks(t, m, "█")
+	press(m, "z")
+	if got := strings.Join(methods(f), " "); got != "session.zoom_block session.focus_block" {
+		t.Errorf("z after the tap did not zoom, calls %s", got)
+	}
+}
+
+func TestTapOnAskingItemWhileFilteringEndsTheFilter(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	press(m, "p", "/")
+	typeText(m, "rename")
+	tap(m, 20, lineOf(t, m, "n  rename pane"))
+	has(t, m, "pane name")
+	press(m, "esc")
+	lacks(t, m, "█")
+	press(m, "esc", "z")
+	if got := strings.Join(methods(f), " "); got != "session.zoom_block session.focus_block" {
+		t.Errorf("z after the cancelled prompt did not zoom, calls %s", got)
+	}
+}
+
+func TestTapOnSideBorderDoesNothing(t *testing.T) {
+	for _, x := range []int{0, 89} {
+		m, f := newModel(t, 90, 30)
+		tap(m, x, lineOf(t, m, "p  panes"))
+		lacks(t, m, "─ panes ─")
+		if len(methods(f)) != 0 {
+			t.Errorf("x=%d: calls %v", x, methods(f))
+		}
+	}
+	for _, x := range []int{1, 88} {
+		m, _ := newModel(t, 90, 30)
+		tap(m, x, lineOf(t, m, "p  panes"))
+		has(t, m, "─ panes ─")
+	}
+}

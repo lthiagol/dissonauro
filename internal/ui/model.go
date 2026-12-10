@@ -55,6 +55,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clampOffset()
 	case tea.KeyMsg:
 		return m, m.key(msg.String(), msg)
+	case tea.MouseMsg:
+		return m, m.mouse(msg)
 	}
 	return m, nil
 }
@@ -85,6 +87,42 @@ func (m *Model) key(k string, msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	return m.press(k)
+}
+
+// mouse makes the overlay usable by touch (Rex passes taps as mouse
+// events): the wheel scrolls, a left click on a row does what its key does,
+// a click on a footer part does what that key does. Acting on release, as a
+// button does. In a prompt only keys work.
+func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
+	switch {
+	case msg.Button == tea.MouseButtonWheelUp && msg.Action == tea.MouseActionPress:
+		m.scroll("up")
+	case msg.Button == tea.MouseButtonWheelDown && msg.Action == tea.MouseActionPress:
+		m.scroll("down")
+	case msg.Button == tea.MouseButtonLeft && msg.Action == tea.MouseActionRelease:
+		return m.click(msg.X, msg.Y)
+	}
+	return nil
+}
+
+// click runs what is drawn at (x, y). The side borders are inert.
+func (m *Model) click(x, y int) tea.Cmd {
+	if m.prompt != nil || m.width < 4 || m.height < 2 || x < 1 || x > m.width-2 {
+		return nil
+	}
+	if y == m.height-1 {
+		if k := m.footerAt(x); k != "" {
+			return m.key(k, tea.KeyMsg{})
+		}
+		return nil
+	}
+	lines, _ := m.inside()
+	if y < 1 || y > len(lines) || lines[y-1].key == "" {
+		return nil
+	}
+	// A tap ends the filter typing, or the next key would go into the filter.
+	m.filtering = false
+	return m.press(lines[y-1].key)
 }
 
 // escape clears the filter, else goes back, else closes.

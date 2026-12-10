@@ -28,8 +28,11 @@ uninstall:
 	[ ! -f "$(INIT)" ] || sed -i.bak '/-- dissonauro$$/d' "$(INIT)"
 	$(MAKE) reload
 
+# reload makes the server read its config again. A failure (no rex CLI, no
+# server here) does not fail the install: a Mac's app keys need Reload Config.
 reload:
-	rex config reload
+	-rex config reload
+	@echo "In the Rex app, run Reload Config from the command palette to apply the keys."
 
 test:
 	./scripts/sandbox-test.sh
