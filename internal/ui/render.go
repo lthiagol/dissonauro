@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/lthiagol/dissonauro/internal/icons"
 	"github.com/lthiagol/dissonauro/internal/layers"
 )
 
@@ -58,11 +59,11 @@ func (m *Model) sections() []section {
 	}
 	var ls, ts []row
 	for _, l := range m.root.Layers {
-		ls = append(ls, row{key: l.Key, label: l.Title, hint: l.Hint})
+		ls = append(ls, row{key: l.Key, label: icons.Prefix(l.ID) + l.Title, hint: l.Hint})
 	}
 	tools := m.root.Tools
 	for i := 0; i < len(tools); i++ {
-		r := row{key: tools[i].Key, label: tools[i].Desc}
+		r := row{key: tools[i].Key, label: icons.Prefix(tools[i].Desc) + tools[i].Desc}
 		// A tool and its split variant share a row, as in managr.
 		if i+1 < len(tools) && tools[i+1].Desc == tools[i].Desc+" in a split" {
 			r.hint = tools[i+1].Key + " in a split"
@@ -72,7 +73,8 @@ func (m *Model) sections() []section {
 		ts = append(ts, r)
 	}
 	sessions, agents := m.rootHints()
-	goTo := []row{{key: "j", label: "places", hint: sessions}, {key: "a", label: "agents", hint: agents}}
+	goTo := []row{{key: "j", label: icons.Prefix("places") + "places", hint: sessions},
+		{key: "a", label: icons.Prefix("agents") + "agents", hint: agents}}
 	return []section{{"go to", goTo}, {"layers", ls}, {"tools", ts}}
 }
 

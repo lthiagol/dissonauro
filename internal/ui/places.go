@@ -162,9 +162,10 @@ func (m *Model) targetID() string {
 type navRow struct {
 	id    string
 	depth int
-	// text is the name; hint the dimmed part after it.
-	text, hint string
-	num        int
+	// text is the name; hint the dimmed part after it; icon goes before
+	// the name (icons.Prefix, "" in the plain set).
+	text, hint, icon string
+	num              int
 	// stop: the cursor stops here (a pane, or a folded row).
 	stop, folded, foldable bool
 	target, dimmed         bool
@@ -194,12 +195,12 @@ func (m *Model) navRows() []navRow {
 		switch {
 		case !slot.loaded:
 			if q == "" {
-				rows = append(rows, navRow{id: sid, text: label, hint: "loading…", dimmed: true})
+				rows = append(rows, navRow{id: sid, text: label, icon: icons.Prefix(icons.Server), hint: "loading…", dimmed: true})
 			}
 			continue
 		case slot.data.Unreachable:
 			if q == "" || strings.Contains(strings.ToLower(label), q) {
-				rows = append(rows, navRow{id: sid, text: label, hint: "unreachable", dimmed: true})
+				rows = append(rows, navRow{id: sid, text: label, icon: icons.Prefix(icons.Server), hint: "unreachable", dimmed: true})
 			}
 			continue
 		}
@@ -215,7 +216,7 @@ func (m *Model) navRows() []navRow {
 		}
 		if multi && (len(sub) > 0 || q == "") {
 			f := isFolded(sid)
-			r := navRow{id: sid, text: label, foldable: true, folded: f, stop: f}
+			r := navRow{id: sid, text: label, icon: icons.Prefix(icons.Server), foldable: true, folded: f, stop: f}
 			if f {
 				r.hint = places.Count(all).String()
 			}
@@ -252,7 +253,15 @@ func (m *Model) sessionRows(si int, slot serverSlot, ss places.Session, num, dep
 		return false
 	}
 	paneRow := func(id string, d int, w places.Window, p places.Pane, prefix string) navRow {
-		r := navRow{id: id, depth: d, text: prefix + p.Name(), stop: true, place: place(p.BlockID),
+		icon := icons.Prefix(icons.Pane)
+		if p.Float {
+			icon = icons.Prefix(icons.Float)
+		}
+		if prefix != "" {
+			// A one-pane tab's row is the tab's: `tab · title`.
+			icon = icons.Prefix(icons.Tab)
+		}
+		r := navRow{id: id, depth: d, text: prefix + p.Name(), icon: icon, stop: true, place: place(p.BlockID),
 			target: si == 0 && p.BlockID == m.ctx.Target}
 		var hint []string
 		if p.Agent != nil {
@@ -265,7 +274,7 @@ func (m *Model) sessionRows(si int, slot serverSlot, ss places.Session, num, dep
 		return r
 	}
 	f := isFolded(sid)
-	head := navRow{id: sid, depth: depth, text: ss.Label, num: num, foldable: true, folded: f, stop: f,
+	head := navRow{id: sid, depth: depth, text: ss.Label, icon: icons.Prefix(icons.Sess), num: num, foldable: true, folded: f, stop: f,
 		hint: places.Count(ss.Panes()).String(), place: place(activePane(ss, target)),
 		err: ss.Err, server: slot.host.Label}
 	if f {
@@ -297,7 +306,7 @@ func (m *Model) sessionRows(si int, slot serverSlot, ss places.Session, num, dep
 			body = append(body, r)
 		default:
 			wf := isFolded(wid)
-			tr := navRow{id: wid, depth: depth + 1, text: w.Label, foldable: true, folded: wf, stop: wf,
+			tr := navRow{id: wid, depth: depth + 1, text: w.Label, icon: icons.Prefix(icons.Tab), foldable: true, folded: wf, stop: wf,
 				place: place(focusedPane(w, target))}
 			if wf {
 				tr.hint = places.Count(w.Panes).String()
@@ -394,7 +403,7 @@ func (m *Model) navLine(r navRow, cw int) string {
 	if on {
 		style = style.Reverse(true)
 	}
-	s := accent.Render(num) + strings.Repeat("  ", r.depth) + dim.Render(fold) + style.Render(name)
+	s := accent.Render(num) + strings.Repeat("  ", r.depth) + dim.Render(fold) + r.icon + style.Render(name)
 	if r.hint != "" {
 		s += "  " + dim.Render(r.hint)
 	}

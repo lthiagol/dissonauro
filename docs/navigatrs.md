@@ -110,5 +110,9 @@ again.
 
 ## State symbols
 
-blocked `◉`, error `✕`, working `◐`, done `●`, idle `○`. One table in the code
-(`internal/icons`, later the Nerd Font set too), never literals in the UI.
+Plain set: blocked `◉`, error `✕`, working `◐`, done `●`, idle `○` (and an
+unknown state). The Nerd Font set, the default, has a glyph for each (nf-fa-
+exclamation_circle, times_circle, spinner, check_circle, circle_o) and also
+puts a one-cell icon before server, session, tab and pane rows (a float pane
+gets its own). One table in the code (`internal/icons`), never literals in the
+UI; docs/overlay.md "Icons" says how the set is chosen.

@@ -26,9 +26,11 @@ trap cleanup EXIT
 
 # The overlay block runs through the login shell, whose /etc/profile resets
 # PATH; overlay_test (test-only) points it at the test binary and this server.
+# icons = "plain" makes the launcher pass --icons plain: the agent checks
+# below look for the plain symbols.
 # The line ends in the install mark, so install keeps it instead of adding one.
 cat > "$dir/init.lua" <<EOF
-require("dissonauro").setup({ overlay_test = { program = "$dir/bin/dissonauro", env = { REX_SERVER = "unix://$sock", DZ_HOSTS_FILE = "$dir/hosts" } } }) -- dissonauro
+require("dissonauro").setup({ icons = "plain", overlay_test = { program = "$dir/bin/dissonauro", env = { REX_SERVER = "unix://$sock", DZ_HOSTS_FILE = "$dir/hosts" } } }) -- dissonauro
 EOF
 echo "box unix://$sockb" > "$dir/hosts"
 mkdir "$dir/state" "$dir/bin" "$dir/stateb"
@@ -143,6 +145,22 @@ wait_for 5 shows_agent yes && ok "lists the agent" || bad "lists the agent: $(sc
 check "says where" "$(shows 'local › T')" yes
 rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null
 wait_for 5 overlays 0 && ok "ctrl+c closes the agents navigatr" || bad "ctrl+c closes the agents navigatr"
+
+echo "launcher icons (lua)"
+# The launcher passes --icons plain only when plain is set, and setup
+# refuses another value; checked in plain Lua with rex stubbed out.
+if command -v luajit >/dev/null; then
+  lua_check() { (cd "$root/lua" && luajit -e "package.path='./?.lua;./?/init.lua;'..package.path
+rex = { action = function() end, bind = function() end }
+$1"); }
+  check "no --icons by default" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1"):find("--icons", 1, true)) ~= nil)')" false
+  check "no --icons for nerd" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1", "nerd"):find("--icons", 1, true)) ~= nil)')" false
+  check "--icons plain for plain" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1", "plain"):find(" --icons plain", 1, true)) ~= nil)')" true
+  check "setup refuses a bad icons" "$(lua_check 'print(pcall(require("dissonauro").setup, { icons = "emoji" }))')" 'false	dissonauro: icons must be "nerd" or "plain", got emoji'
+  check "setup takes plain" "$(lua_check 'print(pcall(require("dissonauro").setup, { icons = "plain" }))')" true
+else
+  echo "  skip luajit not installed"
+fi
 
 echo "overlay tool (lazygit)"
 if command -v lazygit >/dev/null; then

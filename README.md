@@ -77,8 +77,13 @@ On touch devices, tap a row to run it (Rex passes taps as mouse events).
 require("dissonauro").setup({
   leader = "ctrl+a > space",                 -- opens the overlay
   overlay_bounds = { 0.15, 0.15, 0.7, 0.7 }, -- x, y, w, h as fractions of the tab
+  icons = "nerd",                            -- Nerd Font icons; "plain" for UTF-8 symbols only
 })
 ```
+
+The overlay draws Nerd Font icons by default. With a font that lacks them,
+set `icons = "plain"` (the launcher then runs `dissonauro overlay --icons
+plain`; `DZ_ICONS=plain` does the same when the flag is absent).
 
 ## The overlay
 

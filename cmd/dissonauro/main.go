@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/lthiagol/dissonauro/internal/actions"
+	"github.com/lthiagol/dissonauro/internal/icons"
 	"github.com/lthiagol/dissonauro/internal/layers"
 	"github.com/lthiagol/dissonauro/internal/places"
 	"github.com/lthiagol/dissonauro/internal/rex"
@@ -25,7 +26,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=…".
 var version = "dev"
 
-const usage = `usage: dissonauro overlay --target BLOCK [--launcher-version V]
+const usage = `usage: dissonauro overlay --target BLOCK [--launcher-version V] [--icons nerd|plain]
        dissonauro install [--config-dir DIR] [--no-reload]
        dissonauro uninstall [--config-dir DIR] [--no-reload]
        dissonauro update [--check] [--force] [--config-dir DIR] [--no-reload]
@@ -60,8 +61,12 @@ func overlay(args []string) int {
 	fs := flag.NewFlagSet("overlay", flag.ContinueOnError)
 	target := fs.String("target", "", "the block the overlay acts on")
 	launcher := fs.String("launcher-version", "", "the version of the Lua launcher that opened the overlay")
+	iconsFlag := fs.String("icons", "", "icon set: nerd (Nerd Font, the default) or plain; else $DZ_ICONS")
 	if err := fs.Parse(args); err != nil {
 		return fail(err.Error())
+	}
+	if err := useIcons(*iconsFlag, os.Getenv("DZ_ICONS")); err != nil {
+		return fail("dissonauro overlay: " + err.Error())
 	}
 	if *target == "" {
 		return fail("dissonauro overlay: --target BLOCK is required")
@@ -86,6 +91,18 @@ func overlay(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// useIcons chooses the icon set: the --icons flag, else DZ_ICONS, else nerd.
+func useIcons(flagValue, env string) error {
+	name := flagValue
+	if name == "" {
+		name = env
+	}
+	if name == "" {
+		name = "nerd"
+	}
+	return icons.Use(name)
 }
 
 // runSetup runs install or uninstall on the config dir. Errors go to stderr

@@ -22,7 +22,8 @@ server holding the session ── session.new_layer: a float running
   bounds `{0.15, 0.15, 0.7, 0.7}`, `focus = true`, one block of flavor
   `com.superlogical.terminal.shell`, label `dz:overlay`, options
   `{ command = { "dissonauro", "overlay", "--target", ctx.block_id, "--launcher-version", V } }`
-  (V from `version.lua`, else `dev`; docs/distribution.md "Version check") (no
+  (V from `version.lua`, else `dev`; docs/distribution.md "Version check"),
+  plus `--icons plain` only when `setup{ icons = "plain" }` (no
   `shell` option: Rex runs the command through the account's login shell, so
   the program is found on the PATH its startup files set).
   `rex.session` calls go to the server that holds the session (`ctx.server`),
@@ -177,17 +178,28 @@ message line for errors; the position (`12/44`) in the bottom border when the
 list scrolls. Colours come from the terminal's ANSI palette (lipgloss with ANSI
 colours 0–15), so the Rex theme applies.
 
+## Icons
+
+The overlay draws Nerd Font icons by default (one cell wide, followed by one
+space): root rows (places, agents and each layer), tools, places tree rows
+(server, session, tab, pane, float pane) and agent states. `--icons plain`
+(else `$DZ_ICONS`; the flag wins; any other value is a one-line error) draws
+the plain set instead: agent state symbols only, no icon elsewhere, the look
+before icons. The launcher passes `--icons plain` when
+`setup{ icons = "plain" }` (default `"nerd"`; another value is a setup error).
+Every symbol comes from `internal/icons`, one table with each glyph's nf- name.
+
 ## Code layout
 
 ```
-cmd/dissonauro/main.go       subcommands: overlay --target B ; version
+cmd/dissonauro/main.go       subcommands: overlay --target B [--icons nerd|plain] ; version
 internal/rex/                Client interface + CLI implementation (exec `rex`)
 internal/view/               session.view types, tree walk, geometry (neighbour, split around a block)
 internal/actions/            one func per action, over rex.Client; returns what the UI does next
 internal/ui/                 bubbletea model, rendering, filter, scroll, input prompt
 internal/layers/             the layer and item table above (data, not code paths)
 internal/places/             reads every server into servers › sessions › tabs › panes (no UI)
-internal/icons/              the agent state symbols, one table
+internal/icons/              every symbol drawn, one table, two sets (Nerd, Plain)
 ```
 
 Go 1.27, `github.com/charmbracelet/bubbletea` v1, `lipgloss` v1, `bubbles` v1
