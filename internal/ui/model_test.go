@@ -145,7 +145,7 @@ func TestLayerAndBack(t *testing.T) {
 	lacks(t, m, "two › Window")
 	press(m, "esc")
 	has(t, m, "layers", "two › Window")
-	press(m, "w", "backspace")
+	press(m, "s", "backspace")
 	has(t, m, "layers")
 	if cmd := press(m, "backspace"); quits(cmd) {
 		t.Error("⌫ on the root closed the overlay")
@@ -251,7 +251,7 @@ func TestPromptEscCancels(t *testing.T) {
 
 func TestConfirmCloseSession(t *testing.T) {
 	m, f := newModel(t, 90, 30)
-	press(m, "w", "x")
+	press(m, "s", "x")
 	has(t, m, "close this session? (y/n)", "y yes · n no")
 	press(m, "n")
 	if len(methods(f)) != 0 {
@@ -265,6 +265,43 @@ func TestConfirmCloseSession(t *testing.T) {
 	}
 }
 
+func TestSessionAndTabKeysRunThroughTheApp(t *testing.T) {
+	for _, tc := range []struct {
+		keys   []string
+		action string
+		args   string
+	}{
+		{[]string{"n", "["}, "session.previous", ""},
+		{[]string{"n", "]"}, "session.next", ""},
+		{[]string{"s", "h"}, "session.new.on_host", ""},
+		{[]string{"s", "o"}, "session.collapse_others", "session_id=session:01a260ce-7a4c-74a4-b5ad-25a0a51e8b10"},
+	} {
+		m, f := newModel(t, 90, 30)
+		f.Responses["session.list_clients"] = `{"clients":[{"client_id":"client:app","info":{"kind":"app"}}]}`
+		if !quits(press(m, tc.keys...)) {
+			t.Errorf("%v did not quit", tc.keys)
+		}
+		if len(f.Dos) != 1 || f.Dos[0].Client != "client:app" || f.Dos[0].Action != tc.action || strings.Join(rex.KeyValues(f.Dos[0].Args), " ") != tc.args {
+			t.Errorf("%v: dos %#v", tc.keys, f.Dos)
+		}
+	}
+	m, f := newModel(t, 90, 30)
+	if !quits(press(m, "n", "{")) {
+		t.Fatal("previous tab did not quit")
+	}
+	if got := strings.Join(methods(f), " "); got != "session.focus_previous_window" {
+		t.Errorf("calls %s", got)
+	}
+	m, f = newModel(t, 90, 30)
+	press(m, "w") // no longer a key on the root
+	lacks(t, m, "─ sessions ─")
+	if len(methods(f)) != 0 {
+		t.Errorf("calls %v", methods(f))
+	}
+	press(m, "s")
+	has(t, m, "─ sessions ─", "h  new session on a host", "o  collapse other sessions")
+}
+
 func TestFailingActionShowsMessageAndStays(t *testing.T) {
 	m, f := newModel(t, 90, 30)
 	f.Errors["session.zoom_block"] = errors.New("session.zoom_block: no such block")
@@ -276,15 +313,15 @@ func TestFailingActionShowsMessageAndStays(t *testing.T) {
 
 func TestScrollPositionWhenRowsOverflow(t *testing.T) {
 	m, _ := newModel(t, 60, 10)
-	press(m, "w") // 12 rows, budget 10-2-2 = 6
-	has(t, m, "6/12", "n  new session")
+	press(m, "s") // 14 rows, budget 10-2-2 = 6
+	has(t, m, "6/14", "n  new session")
 	press(m, "down")
-	has(t, m, "7/12")
+	has(t, m, "7/14")
 	lacks(t, m, "n  new session")
 	press(m, "pgdown", "pgdown", "pgdown")
-	has(t, m, "12/12", "9  show session 9")
+	has(t, m, "14/14", "9  show session 9")
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 40})
-	lacks(t, m, "/12")
+	lacks(t, m, "/14")
 }
 
 func TestNarrowRowsCutByPhrasesNeverPastFrame(t *testing.T) {
@@ -388,7 +425,7 @@ func TestTapOnToolRowTogglesTheFloat(t *testing.T) {
 
 func TestTapOnScrolledListHitsTheDrawnRow(t *testing.T) {
 	m, f := newModel(t, 60, 10)
-	press(m, "w", "pgdown", "pgdown", "pgdown")
+	press(m, "s", "pgdown", "pgdown", "pgdown")
 	y := lineOf(t, m, "9  show session 9")
 	f.Calls = nil
 	tap(m, 5, y)
@@ -397,7 +434,7 @@ func TestTapOnScrolledListHitsTheDrawnRow(t *testing.T) {
 	}
 	// The same tap with the same rows as press "9" does.
 	m2, f2 := newModel(t, 60, 10)
-	press(m2, "w", "9")
+	press(m2, "s", "9")
 	if strings.Join(methods(f), " ") != strings.Join(methods(f2), " ") || len(f.Dos) != len(f2.Dos) {
 		t.Errorf("tap: %v %v; key 9: %v %v", methods(f), f.Dos, methods(f2), f2.Dos)
 	}
@@ -447,12 +484,12 @@ func TestTapInPromptDoesNothing(t *testing.T) {
 
 func TestWheelScrolls(t *testing.T) {
 	m, _ := newModel(t, 60, 10)
-	press(m, "w")
-	has(t, m, "6/12")
+	press(m, "s")
+	has(t, m, "6/14")
 	wheel(m, tea.MouseButtonWheelDown)
-	has(t, m, "7/12")
+	has(t, m, "7/14")
 	wheel(m, tea.MouseButtonWheelUp)
-	has(t, m, "6/12")
+	has(t, m, "6/14")
 }
 
 func TestTapWhileFilteringEndsTheFilter(t *testing.T) {

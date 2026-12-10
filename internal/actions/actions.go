@@ -280,6 +280,27 @@ func PreviousSession(c *Ctx, _ string) Outcome { return c.appDo("session.previou
 
 func NextSession(c *Ctx, _ string) Outcome { return c.appDo("session.next", nil) }
 
+// NewSessionOnHost has the app open its host picker; the app creates the
+// session on the host chosen there and shows it, so the overlay goes.
+func NewSessionOnHost(c *Ctx, _ string) Outcome {
+	return c.appDo("session.new.on_host", nil)
+}
+
+// CollapseOtherSessions folds the other sessions in the app's sidebar and
+// keeps the target's open. The shown session does not change, so the target
+// gets focus back on close.
+func CollapseOtherSessions(c *Ctx, _ string) Outcome {
+	v, err := c.view()
+	if err != nil {
+		return fail(err)
+	}
+	o := c.appDo("session.collapse_others", map[string]string{"session_id": v.SessionID})
+	if o.Err == nil {
+		o.Next = Close
+	}
+	return o
+}
+
 // ---- panes ----
 
 // SplitRight and SplitDown open a shell in the target's cwd beside it; the

@@ -48,6 +48,12 @@ func TestDoArgv(t *testing.T) {
 	if string(got) != "-C|client:9|do|session.select|session_id=session:3|" {
 		t.Fatalf("got %s", got)
 	}
+	if err := c.Do("client:9", "session.new.on_host", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(log); string(got) != "-C|client:9|do|session.new.on_host|" {
+		t.Fatalf("got %s", got)
+	}
 }
 
 func TestErrorIsStderrOnOneLine(t *testing.T) {

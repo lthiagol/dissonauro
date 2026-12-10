@@ -143,6 +143,34 @@ func TestSessionSwitchFailureStaysWithTheMessage(t *testing.T) {
 	}
 }
 
+func TestNewSessionOnHostOpensTheAppPicker(t *testing.T) {
+	c, f := newCtx("{}", "b", "s")
+	f.Responses["session.list_clients"] = clients
+	checkOutcome(t, NewSessionOnHost(c, ""), CloseOnly, "")
+	want := []rex.DoCall{{Client: "client:app", Action: "session.new.on_host"}}
+	if !reflect.DeepEqual(f.Dos, want) {
+		t.Errorf("dos %#v", f.Dos)
+	}
+	f.Responses["session.list_clients"] = `{"clients":[{"client_id":"client:cli","info":{"kind":"cli"}}]}`
+	if o := NewSessionOnHost(c, ""); o.Next != Stay || o.Err == nil {
+		t.Errorf("no app: got %+v", o)
+	}
+}
+
+func TestCollapseOtherSessionsKeepsTheTargetsSession(t *testing.T) {
+	c, f := newCtx(`{"session_id":"session:cur","windows":[]}`, "b", "s")
+	f.Responses["session.list_clients"] = clients
+	checkOutcome(t, CollapseOtherSessions(c, ""), Close, "")
+	want := []rex.DoCall{{Client: "client:app", Action: "session.collapse_others", Args: map[string]string{"session_id": "session:cur"}}}
+	if !reflect.DeepEqual(f.Dos, want) {
+		t.Errorf("dos %#v", f.Dos)
+	}
+	f.DoErr = errors.New("session.collapse_others: remote control is off")
+	if o := CollapseOtherSessions(c, ""); o.Next != Stay || o.Err == nil || o.Err.Error() != "session.collapse_others: remote control is off" {
+		t.Errorf("failure: got %+v", o)
+	}
+}
+
 func TestSplits(t *testing.T) {
 	for _, tc := range []struct {
 		f   Func

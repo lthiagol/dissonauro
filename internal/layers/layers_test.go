@@ -6,7 +6,7 @@ import (
 )
 
 func TestRootKeysMatchTheTable(t *testing.T) {
-	want := map[string]string{"n": "navigation", "p": "panes", "w": "sessions", "t": "tabs", "f": "floats"}
+	want := map[string]string{"n": "navigation", "p": "panes", "s": "sessions", "t": "tabs", "f": "floats"}
 	for _, l := range All() {
 		if want[l.Key] != l.ID {
 			t.Errorf("layer %s on key %s", l.ID, l.Key)
@@ -50,6 +50,35 @@ func item(t *testing.T, layer, key string) Item {
 	return Item{}
 }
 
+func hasItem(layer, key string) bool {
+	for _, l := range All() {
+		if l.ID == layer {
+			for _, it := range l.Items {
+				if it.Key == key {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func TestNavigationAndSessionKeys(t *testing.T) {
+	for _, k := range [][2]string{{"navigation", "["}, {"navigation", "]"}, {"navigation", "{"}, {"navigation", "}"}, {"sessions", "h"}, {"sessions", "o"}} {
+		if !hasItem(k[0], k[1]) || !item(t, k[0], k[1]).Closes() {
+			t.Errorf("%v should be a closing item", k)
+		}
+	}
+	for _, k := range [][2]string{{"navigation", "t"}, {"navigation", "T"}, {"navigation", "w"}, {"navigation", "W"}} {
+		if hasItem(k[0], k[1]) {
+			t.Errorf("%v should be gone", k)
+		}
+	}
+	if item(t, "navigation", "[").Desc != "previous session" || item(t, "navigation", "}").Desc != "next tab" {
+		t.Error("session and tab keys have the wrong descriptions")
+	}
+}
+
 func TestRepeatAndAsk(t *testing.T) {
 	repeat := [][2]string{
 		{"navigation", "h"}, {"navigation", "L"}, {"panes", "l"}, {"tabs", "<"}, {"tabs", ">"},
@@ -59,7 +88,7 @@ func TestRepeatAndAsk(t *testing.T) {
 			t.Errorf("%v should repeat", k)
 		}
 	}
-	for _, k := range [][2]string{{"navigation", "t"}, {"tabs", "1"}, {"panes", "x"}, {"sessions", "9"}} {
+	for _, k := range [][2]string{{"navigation", "{"}, {"tabs", "1"}, {"panes", "x"}, {"sessions", "9"}} {
 		if it := item(t, k[0], k[1]); !it.Closes() {
 			t.Errorf("%v should close", k)
 		}

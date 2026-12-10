@@ -109,6 +109,9 @@ the same label.
 blocked first, then error, working, done, idle; `1`–`9` aim at a row, `enter`
 or a tap jumps there. The `go to` rows hint the session count and the agents
 by state (`◉1 ◐2`), read once when the overlay opens.
+`s` opens the sessions layer: `h` creates a session on a host (the app's host
+picker), `o` collapses the other sessions in the app's sidebar, and `[` `]`
+(`{` `}` for tabs) move to the previous or next session (tab).
 Renames ask for the name (prefilled), closing a session asks y/n. Errors
 show on the message line and the overlay stays open.
 

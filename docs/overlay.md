@@ -76,7 +76,8 @@ showing a newly created one) goes through the app: find the session's attached
 clients with `session.list_clients`, take the first of kind `app`, and run
 `rex -C <client_id> do session.select session_id=<id>`. That needs Remote
 Control on in the app; on failure, show the CLI's error message in the
-overlay's message line and stay open.
+overlay's message line and stay open. `session.previous`, `session.next`,
+`session.new.on_host` and `session.collapse_others` take the same route.
 
 ## Layers and keys
 
@@ -90,15 +91,15 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 | | `a` | agents navigatr (`go to`, hint the agents by state, `◉1 ◐2`): every pane with an agent on every server, most urgent first; `enter` / tap jumps there | see docs/navigatrs.md | |
 | | `n` | navigation layer | | |
 | | `p` | panes layer | | |
-| | `w` | sessions layer (managr's "workspaces") | | |
+| | `s` | sessions layer (managr's "workspaces") | | |
 | | `t` | tabs layer | | |
 | | `f` | floats layer | | |
 | | `l` `b` `y` `h` `d` | lazygit, btop, yazi, `hunk diff`, lazydocker as a toggled float | see Tools | |
 | | `L` `B` `Y` `H` `D` | the same in a split to the right of the target | `session.new_split` | |
 | navigation | `h` `j` `k` `l` | focus pane left/down/up/right | geometry + `focus_block` | repeat |
 | | `H` `J` `K` `L` | swap pane with the one left/down/up/right | `swap_blocks` | repeat |
-| | `t` / `T` | previous / next tab | `focus_previous_window` / `focus_next_window` | closes |
-| | `w` / `W` | previous / next session | app `session.previous` / `session.next` via `rex -C … do` | closes |
+| | `[` / `]` | previous / next session | app `session.previous` / `session.next` via `rex -C … do` | closes |
+| | `{` / `}` | previous / next tab | `focus_previous_window` / `focus_next_window` | closes |
 | panes | `v` | split right | `new_split` anchor target, horizontal, after, shell in target's cwd | |
 | | `s` | split down | same, vertical | |
 | | `x` | close pane | `block.close` | |
@@ -108,7 +109,9 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 | | `f` | float this pane | `float_block` | |
 | | `h` `j` `k` `l` | resize | `resize_pane` | repeat |
 | sessions | `n` | new session (asks a name), then show it | `session.create` + app `session.select` | |
+| | `h` | new session on a host (the app's host picker, which shows it) | app `session.new.on_host` via `rex -C … do` | closes |
 | | `r` | rename session (asks) | `session.set_label` | |
+| | `o` | collapse other sessions in the app's sidebar, this one stays open | app `session.collapse_others session_id=<this session>` via `rex -C … do` | closes |
 | | `x` | close session (asks y/n) | `session.destroy` | |
 | | `1`–`9` | show session N (in `session.list` order) | app `session.select` | |
 | tabs | `n` | new tab, shell in target's cwd | `new_window` | |
