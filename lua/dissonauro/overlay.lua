@@ -5,6 +5,11 @@ local util = require("dissonauro.util")
 
 local O = {}
 
+-- version.lua is written by `dissonauro install`; a checkout (make install)
+-- has none, so the launcher is "dev" there and the overlay skips the check.
+local ok, version = pcall(require, "dissonauro.version")
+O.VERSION = ok and type(version) == "string" and version or "dev"
+
 local SHELL_FLAVOR = "com.superlogical.terminal.shell"
 O.LABEL = "dz:overlay"
 
@@ -49,7 +54,10 @@ function O.open(ctx, bounds, test)
         flavor = SHELL_FLAVOR,
         label = O.LABEL,
         options = {
-          command = { test.program or "dissonauro", "overlay", "--target", ctx.block_id },
+          command = {
+            test.program or "dissonauro", "overlay", "--target", ctx.block_id,
+            "--launcher-version", O.VERSION,
+          },
           env = test.env,
         },
       },

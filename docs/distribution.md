@@ -34,9 +34,8 @@ carries both parts, so one command sets up any machine and one updates it.
 The launcher passes its version (`version.lua`) to the overlay:
 `dissonauro overlay --target B --launcher-version V`. When V differs from the
 binary's version (and neither is `dev`), the overlay works as usual and shows
-on its message line: `launcher V, overlay W: run dissonauro update on this
-server` (or "…and dissonauro install on this Mac" when V is older and the
-binary newer is ambiguous — keep it one plain line naming both versions).
+on its message line `launcher V ≠ overlay W: run dissonauro update`, wrapped to
+the frame's width so a narrow screen keeps every word.
 
 ## Releases
 

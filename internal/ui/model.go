@@ -46,6 +46,23 @@ func New(ctx *actions.Ctx, root layers.Root, v *view.View) *Model {
 	return &Model{ctx: ctx, root: root, view: v}
 }
 
+// Note puts s on the message line; empty leaves it as it is.
+func (m *Model) Note(s string) {
+	if s != "" {
+		m.msg = s
+	}
+}
+
+// VersionMismatch is the note for a launcher and binary of different
+// versions, or "" when they match, either is "dev", or the launcher is too old
+// to say (docs/distribution.md, "Version check").
+func VersionMismatch(launcher, binary string) string {
+	if launcher == "" || launcher == "dev" || binary == "dev" || launcher == binary {
+		return ""
+	}
+	return "launcher " + launcher + " ≠ overlay " + binary + ": run dissonauro update"
+}
+
 func (m *Model) Init() tea.Cmd { return nil }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {

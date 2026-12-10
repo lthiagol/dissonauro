@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs the module in a throwaway Rex server (own socket, own state, no restore)
 # and checks what can be checked without an app: the config loads cleanly, the
-# leader is bound to the launcher, and the launcher opens the overlay binary,
-# whose actions reach the sandbox.
+# leader is bound to the launcher, the launcher opens the overlay binary,
+# whose actions reach the sandbox, and the overlay names both versions when
+# the launcher's version differs from its own.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -14,25 +15,33 @@ pid=
 cleanup() { [ -n "$pid" ] && kill "$pid" 2>/dev/null; wait 2>/dev/null; rm -rf "$dir"; }
 trap cleanup EXIT
 
-ln -s "$root/lua/dissonauro" "$dir/dissonauro"
 # The overlay block runs through the login shell, whose /etc/profile resets
 # PATH; overlay_test (test-only) points it at the test binary and this server.
+# The line ends in the install mark, so install keeps it instead of adding one.
 cat > "$dir/init.lua" <<EOF
-require("dissonauro").setup({
-  overlay_test = { program = "$dir/bin/dissonauro", env = { REX_SERVER = "unix://$sock" } },
-})
+require("dissonauro").setup({ overlay_test = { program = "$dir/bin/dissonauro", env = { REX_SERVER = "unix://$sock" } } }) -- dissonauro
 EOF
 mkdir "$dir/state" "$dir/bin"
-(cd "$root" && go build -o "$dir/bin/dissonauro" ./cmd/dissonauro)
-rex server run --listen "unix://$sock" --state-dir "$dir/state" --restore=false \
-  --no-fs --config "$dir/init.lua" > "$dir/server.log" 2>&1 &
-pid=$!
-for _ in $(seq 50); do [ -S "$sock" ] && break; sleep 0.1; done
+(cd "$root" && go build -ldflags "-X main.version=v0.0.0-test" -o "$dir/bin/dissonauro" ./cmd/dissonauro)
+"$dir/bin/dissonauro" install --config-dir "$dir" --no-reload >/dev/null
 
 fail=0
 ok()  { printf '  ok   %s\n' "$1"; }
 bad() { printf '  FAIL %s\n' "$1"; fail=1; }
 check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: got '$2', want '$3'"; fi; }
+
+echo "install"
+check "version.lua" "$(grep -o 'v0.0.0-test' "$dir/dissonauro/version.lua")" "v0.0.0-test"
+check "one require line" "$(grep -c -- '-- dissonauro$' "$dir/init.lua")" "1"
+
+# The launcher reads version.lua when the server loads the config, so an older
+# launcher version goes in before the server starts: the overlay must then
+# name both versions.
+echo 'return "v0.0.0-old"' > "$dir/dissonauro/version.lua"
+rex server run --listen "unix://$sock" --state-dir "$dir/state" --restore=false \
+  --no-fs --config "$dir/init.lua" > "$dir/server.log" 2>&1 &
+pid=$!
+for _ in $(seq 50); do [ -S "$sock" ] && break; sleep 0.1; done
 
 echo "config"
 km=$(rex "${X[@]}" keymap --json)
@@ -72,6 +81,11 @@ open_overlay() { # -> overlay block id, once its program is drawing
 open_overlay
 check "opens one float" "$(overlays)" "1"
 check "runs dissonauro" "$(fg_name "$ob")" "dissonauro"
+note="launcher v0.0.0-old ≠ overlay v0.0.0-test: run dissonauro update"
+# The note wraps to the float's width, so the frame is taken out and the rows
+# are joined before the look for the whole note.
+shows_note() { rex "${X[@]}" block capture -b "$ob" --unwrap 2>/dev/null | sed 's/│//g' | tr '\n' ' ' | tr -s ' ' | grep -qF "$note" && echo yes || echo no; }
+wait_for 5 shows_note yes && ok "names both versions on a mismatch" || bad "names both versions on a mismatch: no '$note' on screen"
 run dz_overlay "$shell"
 check "a second press opens no second one" "$(overlays)" "1"
 

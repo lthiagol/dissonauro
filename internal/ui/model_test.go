@@ -496,3 +496,79 @@ func TestTapOnSideBorderDoesNothing(t *testing.T) {
 		has(t, m, "─ panes ─")
 	}
 }
+
+func TestVersionMismatchNote(t *testing.T) {
+	m, _ := newModel(t, 80, 24)
+	m.Note(VersionMismatch("v0.1.0", "v0.2.0"))
+	want := "launcher v0.1.0 ≠ overlay v0.2.0: run dissonauro update"
+	if !strings.Contains(m.View(), want) {
+		t.Errorf("view lacks %q:\n%s", want, m.View())
+	}
+	for _, c := range [][2]string{{"v1", "v1"}, {"dev", "v1"}, {"v1", "dev"}, {"", "v1"}} {
+		if got := VersionMismatch(c[0], c[1]); got != "" {
+			t.Errorf("VersionMismatch(%q, %q) = %q, want none", c[0], c[1], got)
+		}
+	}
+}
+
+// shownWords is the set of words drawn on the screen, without the frame.
+func shownWords(m *Model) map[string]bool {
+	ws := map[string]bool{}
+	for _, l := range strings.Split(m.View(), "\n") {
+		for _, w := range strings.Fields(strings.ReplaceAll(l, "│", " ")) {
+			ws[w] = true
+		}
+	}
+	return ws
+}
+
+const longMsg = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa"
+
+func TestLongMessageWrapsAndEveryWordIsOnScreen(t *testing.T) {
+	m, _ := newModel(t, 40, 30)
+	m.Note(longMsg)
+	ws := shownWords(m)
+	for _, w := range strings.Fields(longMsg) {
+		if !ws[w] {
+			t.Errorf("word %q is not on screen:\n%s", w, m.View())
+		}
+	}
+	// The message wraps onto several rows, each as wide as the frame.
+	if lineOf(t, m, "alpha") == lineOf(t, m, "papa") {
+		t.Errorf("message did not wrap:\n%s", m.View())
+	}
+	for i, l := range strings.Split(m.View(), "\n") {
+		if w := len([]rune(l)); w != 40 {
+			t.Errorf("line %d is %d wide: %q", i, w, l)
+		}
+	}
+}
+
+func TestMessageWrapsAtWordBoundaries(t *testing.T) {
+	m, _ := newModel(t, 40, 30)
+	m.Note("launcher v0.1.0 ≠ overlay v0.2.0: run dissonauro update")
+	// The frame is 36 columns inside: the note breaks after whole words, and
+	// "run" is not split from "dissonauro".
+	has(t, m, "launcher v0.1.0 ≠ overlay v0.2.0:", "run dissonauro update")
+	if lineOf(t, m, "launcher") == lineOf(t, m, "run dissonauro") {
+		t.Errorf("note did not wrap:\n%s", m.View())
+	}
+}
+
+func TestTapsStillHitRowsWithAWrappedMessage(t *testing.T) {
+	m, f := newModel(t, 40, 20)
+	m.Note(longMsg)
+	// A tap on the message's rows does nothing.
+	if cmd := tap(m, 5, lineOf(t, m, "papa")); cmd != nil {
+		t.Error("tap on the message gave a command")
+	}
+	if len(methods(f)) != 0 {
+		t.Errorf("tap on the message ran %v", methods(f))
+	}
+	// The list above it still takes taps on the rows it shows.
+	tap(m, 10, lineOf(t, m, "p  panes"))
+	has(t, m, "─ panes ─")
+	if len(methods(f)) != 0 {
+		t.Errorf("calls %v", methods(f))
+	}
+}

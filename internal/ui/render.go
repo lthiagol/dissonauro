@@ -250,10 +250,21 @@ func (m *Model) tail() []string {
 		}
 		t = append(t, cutLeft("/"+m.filter+cursor, cw))
 	}
-	if m.msg != "" {
-		t = append(t, errText.Render(cut(m.msg, cw)))
+	return append(t, m.msgLines()...)
+}
+
+// msgLines is the message line, word-wrapped to the frame so every word is on
+// screen: one string per row it takes. A word wider than the frame is broken
+// where the row ends.
+func (m *Model) msgLines() []string {
+	if m.msg == "" {
+		return nil
 	}
-	return t
+	var ls []string
+	for _, s := range strings.Split(ansi.Wrap(m.msg, m.contentWidth(), " "), "\n") {
+		ls = append(ls, errText.Render(s))
+	}
+	return ls
 }
 
 // cutLeft keeps the end of s, where the user is typing.
@@ -298,7 +309,8 @@ func (m *Model) inside() ([]line, string) {
 	if m.prompt != nil {
 		lines = append(lines, plain(m.promptLines())...)
 		if m.msg != "" {
-			lines = append(lines, line{}, line{text: errText.Render(cut(m.msg, m.contentWidth()))})
+			lines = append(lines, line{})
+			lines = append(lines, plain(m.msgLines())...)
 		}
 	} else {
 		body := m.body()

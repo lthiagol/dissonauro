@@ -12,6 +12,7 @@ import (
 	"github.com/lthiagol/dissonauro/internal/actions"
 	"github.com/lthiagol/dissonauro/internal/layers"
 	"github.com/lthiagol/dissonauro/internal/rex"
+	"github.com/lthiagol/dissonauro/internal/setup"
 	"github.com/lthiagol/dissonauro/internal/ui"
 	"github.com/lthiagol/dissonauro/internal/view"
 )
@@ -19,7 +20,10 @@ import (
 // version is set at build time with -ldflags "-X main.version=…".
 var version = "dev"
 
-const usage = "usage: dissonauro overlay --target BLOCK | dissonauro version"
+const usage = `usage: dissonauro overlay --target BLOCK [--launcher-version V]
+       dissonauro install [--config-dir DIR] [--no-reload]
+       dissonauro uninstall [--config-dir DIR] [--no-reload]
+       dissonauro version`
 
 func main() {
 	if len(os.Args) < 2 {
@@ -31,6 +35,10 @@ func main() {
 		fmt.Println(version)
 	case "overlay":
 		os.Exit(overlay(os.Args[2:]))
+	case "install":
+		os.Exit(runSetup("install", setup.Install, os.Args[2:]))
+	case "uninstall":
+		os.Exit(runSetup("uninstall", setup.Uninstall, os.Args[2:]))
 	default:
 		fmt.Fprintf(os.Stderr, "dissonauro: unknown subcommand %q\n%s\n", os.Args[1], usage)
 		os.Exit(2)
@@ -42,6 +50,7 @@ func main() {
 func overlay(args []string) int {
 	fs := flag.NewFlagSet("overlay", flag.ContinueOnError)
 	target := fs.String("target", "", "the block the overlay acts on")
+	launcher := fs.String("launcher-version", "", "the version of the Lua launcher that opened the overlay")
 	if err := fs.Parse(args); err != nil {
 		return fail(err.Error())
 	}
@@ -59,8 +68,37 @@ func overlay(args []string) int {
 	}
 	ctx := &actions.Ctx{Client: client, Target: *target, Self: os.Getenv("REX_BLOCK")}
 	m := ui.New(ctx, layers.NewRoot(layers.Tools(exec.LookPath)), v)
+	m.Note(ui.VersionMismatch(*launcher, version))
 	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "dissonauro:", err)
+		return 1
+	}
+	return 0
+}
+
+// runSetup runs install or uninstall on the config dir. Errors go to stderr
+// as one line: these run in a terminal, not a float.
+func runSetup(name string, do func(setup.Options) error, args []string) int {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	dir := fs.String("config-dir", "", "Rex's config dir (default: $REX_CONFIG's dir, else $XDG_CONFIG_HOME/rex, else ~/.config/rex)")
+	noReload := fs.Bool("no-reload", false, "do not run rex config reload")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	o := setup.Options{Dir: *dir, Version: version, Out: os.Stdout}
+	if o.Dir == "" {
+		d, err := setup.DefaultDir()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "dissonauro %s: %v\n", name, err)
+			return 1
+		}
+		o.Dir = d
+	}
+	if !*noReload {
+		o.Reload = func() error { return exec.Command("rex", "config", "reload").Run() }
+	}
+	if err := do(o); err != nil {
+		fmt.Fprintf(os.Stderr, "dissonauro %s: %v\n", name, err)
 		return 1
 	}
 	return 0

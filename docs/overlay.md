@@ -21,7 +21,8 @@ server holding the session ── session.new_layer: a float running
 - **Launcher.** The Lua action `dz_overlay` calls `rex.session.new_layer` with
   bounds `{0.15, 0.15, 0.7, 0.7}`, `focus = true`, one block of flavor
   `com.superlogical.terminal.shell`, label `dz:overlay`, options
-  `{ command = { "dissonauro", "overlay", "--target", ctx.block_id } }` (no
+  `{ command = { "dissonauro", "overlay", "--target", ctx.block_id, "--launcher-version", V } }`
+  (V from `version.lua`, else `dev`; docs/distribution.md "Version check") (no
   `shell` option: Rex runs the command through the account's login shell, so
   the program is found on the PATH its startup files set).
   `rex.session` calls go to the server that holds the session (`ctx.server`),

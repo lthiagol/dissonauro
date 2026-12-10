@@ -23,20 +23,30 @@ On the server, in its checkout `~/coding/dissonauro` (needs `~/.local/bin` on
 the login PATH):
 
 ```sh
-make install-bin   # builds ./bin/dissonauro and installs it into ~/.local/bin
-make install       # the launcher in the server's config, for iPad/iPhone
+make install-bin      # builds ./bin/dissonauro and installs it into ~/.local/bin
+dissonauro install    # writes the launcher into the server's config, for iPad/iPhone
 ```
 
-On each Mac with the app:
+On each Mac with the app, with the `dissonauro` binary built for it:
 
 ```sh
-git clone https://github.com/lthiagol/dissonauro.git && cd dissonauro
-make install       # links lua/dissonauro into ~/.config/rex and adds the require line
+dissonauro install    # writes the launcher into ~/.config/rex and adds the require line
 ```
 
-Then run "Reload Config" from the app's command palette: `make install` does
-not reload the app's keys. To update a Mac, `git pull` in that clone and run
-"Reload Config" again; the link means no reinstall.
+`install` writes `dissonauro/*.lua` and a `version.lua` into Rex's config dir
+(`--config-dir DIR` to choose another), adds
+`require("dissonauro").setup({}) -- dissonauro` to `init.lua` unless a line
+ends in `-- dissonauro`, and runs `rex config reload` (`--no-reload` to skip).
+Where that fails (a Mac app), run "Reload Config" from the app's command
+palette. Running it again updates the launcher. `dissonauro uninstall` removes
+the launcher and the require line.
+
+When the launcher and the binary are different versions, the overlay says so
+on its message line.
+
+For development, `make install` links `lua/dissonauro` from the checkout
+instead (`install` then leaves that link alone); a launcher without
+`version.lua` is `dev` and skips the version check.
 
 Other targets:
 

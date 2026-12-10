@@ -1,3 +1,4 @@
 *.bak
 /dissonauro
 /bin/
+/lua/dissonauro/version.lua
