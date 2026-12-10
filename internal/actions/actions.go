@@ -151,23 +151,37 @@ func (c *Ctx) newSplit(direction string, argv []string) (string, error) {
 // appClient is the first app attached to the target's session: only an app
 // can change which session it shows.
 func (c *Ctx) appClient() (string, error) {
+	d, err := c.device()
+	return d.id, err
+}
+
+// appInfo is a client as session.list_clients and client.list give it.
+type appInfo struct {
+	ClientID string `json:"client_id"`
+	Info     struct {
+		Kind  string `json:"kind"`
+		Label string `json:"label"`
+	} `json:"info"`
+	ConnectionState string `json:"connection_state"`
+}
+
+// device is the app the user is on: the first app attached to the target's
+// session. label is its info.label, the name it has on every server.
+type device struct{ id, label string }
+
+func (c *Ctx) device() (device, error) {
 	var r struct {
-		Clients []struct {
-			ClientID string `json:"client_id"`
-			Info     struct {
-				Kind string `json:"kind"`
-			} `json:"info"`
-		} `json:"clients"`
+		Clients []appInfo `json:"clients"`
 	}
 	if err := c.call("session.list_clients", map[string]any{}, &r); err != nil {
-		return "", err
+		return device{}, err
 	}
 	for _, cl := range r.Clients {
 		if cl.Info.Kind == "app" {
-			return cl.ClientID, nil
+			return device{cl.ClientID, cl.Info.Label}, nil
 		}
 	}
-	return "", errors.New("no Rex app shows this session, so it cannot switch sessions")
+	return device{}, errors.New("no Rex app shows this session, so it cannot switch sessions")
 }
 
 // appDo runs an app action (session switching) and closes, or stays with the

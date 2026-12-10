@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeRex writes a shell script standing in for the rex binary.
@@ -57,5 +58,33 @@ func TestErrorIsStderrOnOneLine(t *testing.T) {
 	}
 	if got := err.Error(); got != `session.next: client target "x" not found; more` || strings.Contains(got, "\n") {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestAtTargetsServerAndSession(t *testing.T) {
+	bin := fakeRex(t, `printf '%s|' "$@"`)
+	c := (&CLI{Session: "block:1", Bin: bin}).At("box", "session:9")
+	out, err := c.Call("session.view", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(out) != "-S|box|api|call|-s|session:9|session.view|" {
+		t.Fatalf("got %s", out)
+	}
+	out, _ = (&CLI{Bin: bin}).At("box", "").Call("client.list", nil)
+	if string(out) != "-S|box|api|call|client.list|" {
+		t.Fatalf("no session: got %s", out)
+	}
+	if err := (&CLI{Bin: fakeRex(t, `printf '%s|' "$@" >&2; exit 1`)}).At("box", "").Do("client:1", "session.select", map[string]string{"session_id": "s"}); err == nil || !strings.Contains(err.Error(), "-S|box|-C|client:1|do|session.select|session_id=s|") {
+		t.Fatalf("Do: %v", err)
+	}
+}
+
+func TestAtTimesOut(t *testing.T) {
+	c := (&CLI{Bin: fakeRex(t, `exec sleep 10`)}).At("box", "").(*CLI)
+	c.Timeout = 100 * time.Millisecond
+	_, err := c.Call("session.list", nil)
+	if err == nil || !strings.Contains(err.Error(), "no answer within") {
+		t.Fatalf("got %v", err)
 	}
 }

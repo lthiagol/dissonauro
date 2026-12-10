@@ -71,17 +71,23 @@ func (m *Model) sections() []section {
 		}
 		ts = append(ts, r)
 	}
-	return []section{{"layers", ls}, {"tools", ts}}
+	goTo := []row{{key: "j", label: "places"}}
+	return []section{{"go to", goTo}, {"layers", ls}, {"tools", ts}}
 }
 
 // line is one line inside the frame. key is the key of the row drawn on it,
 // so a click on the line does what that key does; "" for anything else.
 type line struct {
 	text, key string
+	// row is the navigatr row drawn on it, for a tap.
+	row string
 }
 
 // body is the scrolling part of the screen, fitted to the frame.
 func (m *Model) body() []line {
+	if m.nav != nil {
+		return m.navLines()
+	}
 	cw := m.contentWidth()
 	secs := m.sections()
 	labelW := 0
@@ -95,7 +101,7 @@ func (m *Model) body() []line {
 		var rows []line
 		for _, r := range s.rows {
 			if r.matches(m.filter) {
-				rows = append(rows, line{fitRow(r, labelW, cw), r.key})
+				rows = append(rows, line{text: fitRow(r, labelW, cw), key: r.key})
 			}
 		}
 		if len(rows) == 0 {
@@ -183,6 +189,9 @@ func cut(s string, w int) string { return ansi.Truncate(s, max(w, 0), "") }
 // blank line, or a layer's hint.
 func (m *Model) header() []string {
 	cw := m.contentWidth()
+	if m.nav != nil {
+		return nil
+	}
 	if m.layer != nil {
 		if h := longestPrefix(phrases(m.layer.Hint), func(h string) bool { return lipgloss.Width(h) <= cw }); h != "" {
 			return []string{dim.Render(h), ""}
@@ -229,11 +238,11 @@ func (m *Model) footer() []string {
 	esc := "esc close"
 	if m.filter != "" {
 		esc = "esc clear filter"
-	} else if m.layer != nil {
+	} else if m.layer != nil || m.nav != nil {
 		esc = "esc back"
 	}
 	f := []string{esc}
-	if m.layer != nil {
+	if m.layer != nil || m.nav != nil {
 		f = append(f, "⌫ back")
 	}
 	return append(f, "/ filter", "ctrl+c close")
@@ -338,6 +347,9 @@ func (m *Model) View() string {
 	title := ""
 	if m.layer != nil {
 		title = m.layer.Title
+	}
+	if m.nav != nil {
+		title = "places"
 	}
 	lines, pos := m.inside()
 

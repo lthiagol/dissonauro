@@ -38,7 +38,8 @@ cached across opens.
 
 A tree: server › session › tab › pane.
 
-- The server level is drawn only when there is more than one server.
+- The server level is drawn only when there is more than one server; this
+  server is drawn as `local`.
 - A pane row: its title (else its block label), the agent's state symbol and
   app when it has one (`claude-code`), dimmed. A tab with one pane shares that
   pane's row (`tab · title`). A session with one tab is drawn without the tab
@@ -51,8 +52,8 @@ A tree: server › session › tab › pane.
 | key | does |
 |---|---|
 | `j` `k`, `↑` `↓` | move between panes; an open server/session/tab is a heading the cursor skips, a folded one is a stop |
-| `1`–`9` | go to session N of this server (its active pane) |
-| `enter` / tap | jump there |
+| `1`–`9` | go to session N of this server (its active pane), numbered in `session.list` order whatever is folded or filtered; a session that could not be read says `could not read session N: <error>` |
+| `enter` / tap | jump there; on a session or tab heading, jump to its active pane (in the target's window, the target); a session with no pane says `could not read session <label> on <server>: <error>` or `session <label> has no panes`; on a server row, fold or open it |
 | `space` | fold or open what the cursor is in |
 | `x` | fold every session, or open everything when all are folded |
 | `h` `←` / `l` `→` | fold what the cursor is in / open a folded row |
@@ -65,18 +66,20 @@ Rearranging (managr's `r`) is not part of this step.
 
 To pane P in session S on server H:
 
-1. `session.focus_block` P on H. That makes P's window active and focuses it.
-2. Show S on the device the user is on. The device is the app client attached
-   to the overlay's own session (`session.list_clients`, the first of kind
-   `app`; existing code). On this server: `rex -C <id> do session.select
-   session_id=S` (existing code). On another server H: `rex -S H api call
-   client.list`, take the connected client of kind `app` whose `info.label`
-   equals the device's `info.label`, and run `rex -S H -C <that id> do
-   session.select session_id=S`.
+1. Find the device the user is on: the app client attached to the overlay's
+   own session (`session.list_clients`, the first of kind `app`; existing
+   code). On another server H, also find its app there first: `rex -S H api
+   call client.list`, the client of kind `app` with `connection_state`
+   `connected` whose `info.label` equals the device's `info.label`. This
+   comes before any focus, so a failure changes nothing.
    - No app on H with that label: show `<device> is not connected to <H>:
      connect it in the app` on the message line and stay open.
    - The device has no label: same message with `this app`.
-3. Close the overlay without refocusing the target, when P is not in the
+2. `session.focus_block` P on H. That makes P's window active and focuses it.
+3. Show S on the device: on this server `rex -C <id> do session.select
+   session_id=S` (existing code), skipped when S is the target's own session;
+   on H `rex -S H -C <that id> do session.select session_id=S`.
+4. Close the overlay without refocusing the target, when P is not in the
    target's window. When P is in the target's window, focus P and close.
 
 ## Agents: `a`

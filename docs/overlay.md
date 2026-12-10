@@ -86,7 +86,8 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 
 | layer | key | does | API | |
 |---|---|---|---|---|
-| root | `n` | navigation layer | | |
+| root | `j` | places navigatr (`go to` section, above `layers`): every server's sessions, tabs and panes; `enter` / tap jumps there | see docs/navigatrs.md | |
+| | `n` | navigation layer | | |
 | | `p` | panes layer | | |
 | | `w` | sessions layer (managr's "workspaces") | | |
 | | `t` | tabs layer | | |
@@ -144,7 +145,8 @@ is enough. The overlay turns on mouse reporting (cell motion: clicks and the
 wheel).
 
 - A left click, acted on at release, on a row does what the row's key does:
-  on the root a layer row opens the layer and a tool row toggles the tool's
+  on the root a layer row opens the layer, the `places` row opens the
+  navigatr, and a tool row toggles the tool's
   float (the split stays on the shifted key); in a layer it runs the item
   (asking first if the item asks).
 - The wheel scrolls the list a row at a time.
@@ -163,7 +165,7 @@ Managr's, as in `../managr/docs/screenshots/*.svg` and
 `../managr/docs/design.md` ("The overlay and its keyspace", "Scroll and
 filter", "The root's context line"): a rounded frame (`╭─╮│╰╯`) filling the
 float; on the root a context line `session › tab › pane` of the target; then
-sections (`layers`, `tools`) whose rows are `key  label  hint` in aligned
+sections (`go to`, `layers`, `tools`) whose rows are `key  label  hint` in aligned
 columns, the key in the accent colour, the hint dimmed; in a layer, the rows
 are `key  description`, repeatable ones marked (e.g. `↻`); a footer naming the
 keys that work on this screen (`esc back · / filter · ctrl+c close`); a
@@ -180,6 +182,8 @@ internal/view/               session.view types, tree walk, geometry (neighbour,
 internal/actions/            one func per action, over rex.Client; returns what the UI does next
 internal/ui/                 bubbletea model, rendering, filter, scroll, input prompt
 internal/layers/             the layer and item table above (data, not code paths)
+internal/places/             reads every server into servers › sessions › tabs › panes (no UI)
+internal/icons/              the agent state symbols, one table
 ```
 
 Go 1.27, `github.com/charmbracelet/bubbletea` v1, `lipgloss` v1, `bubbles` v1

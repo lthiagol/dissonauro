@@ -1,0 +1,617 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/lthiagol/dissonauro/internal/actions"
+	"github.com/lthiagol/dissonauro/internal/icons"
+	"github.com/lthiagol/dissonauro/internal/layers"
+	"github.com/lthiagol/dissonauro/internal/places"
+)
+
+// The places navigatr (docs/navigatrs.md, "Places"): a tree of every server's
+// sessions, tabs and panes, read when it opens, one server at a time.
+//
+// Every row has a path id, "server/session/window/block" cut at its level,
+// so the cursor is a row id: a server that arrives adds rows but never moves
+// the cursor, and a fold finds the folded row as the id's ancestor.
+
+// navigatr is the state of the open places navigatr.
+type navigatr struct {
+	// gen tells this opening's reads from an earlier one's.
+	gen     int
+	servers []serverSlot
+	folded  map[string]bool
+	cursor  string
+	// moved is set once the user moved the cursor; until then it goes to
+	// the target when this server arrives.
+	moved bool
+}
+
+type serverSlot struct {
+	host   places.Host
+	loaded bool
+	data   places.Server
+}
+
+// serverMsg is one server read; hostsMsg is the hosts list.
+type serverMsg struct {
+	gen, index int
+	server     places.Server
+}
+
+type hostsMsg struct {
+	gen   int
+	hosts []places.Host
+	err   error
+}
+
+var navGen int
+
+// openPlaces opens the navigatr and starts reading this server and the hosts
+// list, each in its own command.
+func (m *Model) openPlaces() tea.Cmd {
+	navGen++
+	m.nav = &navigatr{gen: navGen, folded: map[string]bool{},
+		servers: []serverSlot{{host: places.Host{Label: places.LocalLabel}}}}
+	m.setFilter("")
+	m.msg = ""
+	gen, hosts := navGen, m.Hosts
+	cmds := []tea.Cmd{m.readServer(gen, 0, m.nav.servers[0].host)}
+	if hosts != nil {
+		cmds = append(cmds, func() tea.Msg {
+			hs, err := hosts()
+			return hostsMsg{gen, hs, err}
+		})
+	}
+	return tea.Batch(cmds...)
+}
+
+func (m *Model) readServer(gen, i int, h places.Host) tea.Cmd {
+	c, self := m.ctx.Client, m.ctx.Self
+	return func() tea.Msg { return serverMsg{gen, i, places.Read(c, h, self)} }
+}
+
+// arrived takes a read in; reads of an earlier opening are dropped.
+func (m *Model) arrived(msg tea.Msg) tea.Cmd {
+	n := m.nav
+	switch msg := msg.(type) {
+	case hostsMsg:
+		if n == nil || msg.gen != n.gen {
+			return nil
+		}
+		if msg.err != nil {
+			m.msg = oneLine(msg.err.Error())
+			return nil
+		}
+		var cmds []tea.Cmd
+		for _, h := range msg.hosts {
+			n.servers = append(n.servers, serverSlot{host: h})
+			cmds = append(cmds, m.readServer(n.gen, len(n.servers)-1, h))
+		}
+		return tea.Batch(cmds...)
+	case serverMsg:
+		if n == nil || msg.gen != n.gen || msg.index >= len(n.servers) {
+			return nil
+		}
+		n.servers[msg.index].loaded = true
+		n.servers[msg.index].data = msg.server
+		if msg.index == 0 && !n.moved {
+			if id := m.targetID(); id != "" {
+				n.cursor = id
+			}
+		}
+		m.showCursor()
+	}
+	return nil
+}
+
+// targetID is the target pane's row id, or "" when it is not listed.
+func (m *Model) targetID() string {
+	s := m.nav.servers[0].data
+	for _, ss := range s.Sessions {
+		for _, w := range ss.Windows {
+			for _, p := range w.Panes {
+				if p.BlockID == m.ctx.Target {
+					return strings.Join([]string{"0", ss.ID, w.ID, p.BlockID}, "/")
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// navRow is one row of the tree.
+type navRow struct {
+	id    string
+	depth int
+	// text is the name; hint the dimmed part after it.
+	text, hint string
+	num        int
+	// stop: the cursor stops here (a pane, or a folded row).
+	stop, folded, foldable bool
+	target, dimmed         bool
+	place                  *actions.Place
+	// err and server are a session heading's read error and its server's
+	// label: what says why the heading has no pane to jump to.
+	err, server string
+}
+
+// rows is the tree as drawn now: folds applied, or all open while filtering.
+func (m *Model) navRows() []navRow {
+	n := m.nav
+	q := strings.ToLower(m.filter)
+	multi := len(n.servers) > 1
+	isFolded := func(id string) bool { return q == "" && n.folded[id] }
+	var rows []navRow
+	for si, slot := range n.servers {
+		sid := fmt.Sprint(si)
+		label := slot.host.Label
+		depth := 0
+		if multi {
+			depth = 1
+		}
+		switch {
+		case !slot.loaded:
+			if q == "" {
+				rows = append(rows, navRow{id: sid, text: label, hint: "loading…", dimmed: true})
+			}
+			continue
+		case slot.data.Unreachable:
+			if q == "" || strings.Contains(strings.ToLower(label), q) {
+				rows = append(rows, navRow{id: sid, text: label, hint: "unreachable", dimmed: true})
+			}
+			continue
+		}
+		var sub []navRow
+		var all []places.Pane
+		for i, ss := range slot.data.Sessions {
+			num := 0
+			if si == 0 && i < 9 {
+				num = i + 1
+			}
+			sub = append(sub, m.sessionRows(si, slot, ss, num, depth, q, isFolded)...)
+			all = append(all, ss.Panes()...)
+		}
+		if multi && (len(sub) > 0 || q == "") {
+			f := isFolded(sid)
+			r := navRow{id: sid, text: label, foldable: true, folded: f, stop: f}
+			if f {
+				r.hint = places.Count(all).String()
+			}
+			rows = append(rows, r)
+			if f {
+				continue
+			}
+		}
+		rows = append(rows, sub...)
+	}
+	return rows
+}
+
+func (m *Model) sessionRows(si int, slot serverSlot, ss places.Session, num, depth int, q string, isFolded func(string) bool) []navRow {
+	sid := fmt.Sprint(si) + "/" + ss.ID
+	place := func(block string) *actions.Place { return slotPlace(slot, ss, block) }
+	target := ""
+	if si == 0 {
+		target = m.ctx.Target
+	}
+	matches := func(w places.Window, p places.Pane) bool {
+		if q == "" {
+			return true
+		}
+		app := ""
+		if p.Agent != nil {
+			app = p.Agent.App
+		}
+		for _, s := range []string{p.Title, p.Label, app, ss.Label, w.Label, slot.host.Label} {
+			if strings.Contains(strings.ToLower(s), q) {
+				return true
+			}
+		}
+		return false
+	}
+	paneRow := func(id string, d int, w places.Window, p places.Pane, prefix string) navRow {
+		r := navRow{id: id, depth: d, text: prefix + p.Name(), stop: true, place: place(p.BlockID),
+			target: si == 0 && p.BlockID == m.ctx.Target}
+		var hint []string
+		if p.Agent != nil {
+			hint = append(hint, icons.State(p.Agent.State)+" "+p.Agent.App)
+		}
+		if p.Float {
+			hint = append(hint, "float")
+		}
+		r.hint = strings.Join(hint, " · ")
+		return r
+	}
+	f := isFolded(sid)
+	head := navRow{id: sid, depth: depth, text: ss.Label, num: num, foldable: true, folded: f, stop: f,
+		hint: places.Count(ss.Panes()).String(), place: place(activePane(ss, target)),
+		err: ss.Err, server: slot.host.Label}
+	if f {
+		return []navRow{head}
+	}
+	var body []navRow
+	lone := len(ss.Windows) == 1
+	for _, w := range ss.Windows {
+		wid := sid + "/" + w.ID
+		var panes []navRow
+		for _, p := range w.Panes {
+			if matches(w, p) {
+				d := depth + 2
+				if lone {
+					d = depth + 1
+				}
+				panes = append(panes, paneRow(wid+"/"+p.BlockID, d, w, p, ""))
+			}
+		}
+		if len(panes) == 0 {
+			continue
+		}
+		switch {
+		case lone:
+			body = append(body, panes...)
+		case len(w.Panes) == 1:
+			// A tab with one pane shares its row: `tab · title`.
+			r := paneRow(wid+"/"+w.Panes[0].BlockID, depth+1, w, w.Panes[0], w.Label+" · ")
+			body = append(body, r)
+		default:
+			wf := isFolded(wid)
+			tr := navRow{id: wid, depth: depth + 1, text: w.Label, foldable: true, folded: wf, stop: wf,
+				place: place(focusedPane(w, target))}
+			if wf {
+				tr.hint = places.Count(w.Panes).String()
+				body = append(body, tr)
+				continue
+			}
+			body = append(body, tr)
+			body = append(body, panes...)
+		}
+	}
+	if len(body) == 0 && q != "" {
+		return nil
+	}
+	return append([]navRow{head}, body...)
+}
+
+func slotPlace(slot serverSlot, ss places.Session, block string) *actions.Place {
+	return &actions.Place{Server: slot.host.Server, ServerLabel: slot.host.Label, Session: ss.ID, Block: block}
+}
+
+// activePane is the focused pane of the session's active window, else its
+// first pane. target is the target pane on this server, "" elsewhere.
+func activePane(ss places.Session, target string) string {
+	for _, w := range ss.Windows {
+		if w.ID == ss.ActiveWindow {
+			return focusedPane(w, target)
+		}
+	}
+	if ps := ss.Panes(); len(ps) > 0 {
+		return ps[0].BlockID
+	}
+	return ""
+}
+
+// focusedPane is the window's focused pane. While the overlay is open the
+// target's window has the overlay focused, which is not listed: the user was
+// on the target, so that is its active pane.
+func focusedPane(w places.Window, target string) string {
+	holdsTarget := false
+	for _, p := range w.Panes {
+		if p.BlockID == w.FocusedBlock && !p.Float {
+			return p.BlockID
+		}
+		holdsTarget = holdsTarget || target != "" && p.BlockID == target
+	}
+	if holdsTarget {
+		return target
+	}
+	if len(w.Panes) > 0 {
+		return w.Panes[0].BlockID
+	}
+	return ""
+}
+
+// navLines draws the rows; each line carries its row id for taps.
+func (m *Model) navLines() []line {
+	cw := m.contentWidth()
+	var ls []line
+	for _, r := range m.navRows() {
+		ls = append(ls, line{text: m.navLine(r, cw), row: r.id})
+	}
+	if len(ls) == 0 && m.filter != "" {
+		ls = append(ls, line{text: dim.Render(cut("nothing matches", cw))})
+	}
+	return ls
+}
+
+func (m *Model) navLine(r navRow, cw int) string {
+	num := "  "
+	if r.num > 0 {
+		num = fmt.Sprintf("%d ", r.num)
+	}
+	fold := "  "
+	if r.foldable {
+		fold = "▾ "
+		if r.folded {
+			fold = "▸ "
+		}
+	}
+	name := r.text
+	style := lipgloss.NewStyle()
+	switch {
+	case r.target:
+		style = accent.Underline(true)
+	case r.dimmed:
+		style = dim
+	case r.foldable && r.depth == 0 && len(m.nav.servers) > 1:
+		style = heading
+	}
+	on := r.id == m.nav.cursor && r.stop
+	if on {
+		style = style.Reverse(true)
+	}
+	s := accent.Render(num) + strings.Repeat("  ", r.depth) + dim.Render(fold) + style.Render(name)
+	if r.hint != "" {
+		s += "  " + dim.Render(r.hint)
+	}
+	return cut(s, cw)
+}
+
+// stops are the rows the cursor can be on, in order.
+func stops(rows []navRow) []navRow {
+	var s []navRow
+	for _, r := range rows {
+		if r.stop {
+			s = append(s, r)
+		}
+	}
+	return s
+}
+
+// cursorIndex is where the cursor is among stops: its row, else the nearest
+// row it is under (a fold hid it), else 0; -1 when there is no stop.
+func cursorIndex(st []navRow, cursor string) int {
+	if len(st) == 0 {
+		return -1
+	}
+	best := 0
+	for i, r := range st {
+		if r.id == cursor {
+			return i
+		}
+		if strings.HasPrefix(cursor, r.id+"/") {
+			best = i
+		}
+	}
+	return best
+}
+
+// settle puts the cursor on a stop that is drawn.
+func (m *Model) settle() []navRow {
+	st := stops(m.navRows())
+	if i := cursorIndex(st, m.nav.cursor); i >= 0 {
+		m.nav.cursor = st[i].id
+	}
+	return st
+}
+
+// navKey handles the navigatr's own keys; false for the common ones.
+func (m *Model) navKey(k string) (tea.Cmd, bool) {
+	n := m.nav
+	switch k {
+	case "j", "k", "up", "down":
+		st := m.settle()
+		i := cursorIndex(st, n.cursor)
+		if i < 0 {
+			return nil, true
+		}
+		if k == "j" || k == "down" {
+			i = min(i+1, len(st)-1)
+		} else {
+			i = max(i-1, 0)
+		}
+		n.cursor, n.moved = st[i].id, true
+	case "enter":
+		st := m.settle()
+		if i := cursorIndex(st, n.cursor); i >= 0 {
+			return m.navEnter(st[i]), true
+		}
+	case " ", "space":
+		m.toggleFold()
+	case "h", "left":
+		m.foldCursor()
+	case "l", "right":
+		m.openCursor()
+	case "x":
+		m.foldAll()
+	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
+		return m.goToSession(int(k[0] - '0')), true
+	case "esc", "backspace", "/", "pgup", "pgdown", "ctrl+u", "ctrl+d":
+		return nil, false
+	default:
+		// Only this screen's keys act: the root's layers and tools must not
+		// run on the target out of sight.
+		return nil, true
+	}
+	m.showCursor()
+	return nil, true
+}
+
+// goToSession jumps to this server's session n (session.list order, whatever
+// is folded or filtered), at its active pane.
+func (m *Model) goToSession(n int) tea.Cmd {
+	slot := m.nav.servers[0]
+	if !slot.loaded || n > len(slot.data.Sessions) {
+		m.msg = fmt.Sprintf("no session %d", n)
+		return nil
+	}
+	ss := slot.data.Sessions[n-1]
+	return m.jumpSession(ss.Err, fmt.Sprint(n), "", slotPlace(slot, ss, activePane(ss, m.ctx.Target)))
+}
+
+// jumpSession jumps to p, or says why there is nowhere to go. name is how
+// the messages call the session; server, for one without a number, says
+// where it is.
+func (m *Model) jumpSession(readErr, name, server string, p *actions.Place) tea.Cmd {
+	switch {
+	case readErr != "":
+		where := ""
+		if server != "" {
+			where = " on " + server
+		}
+		m.msg = fmt.Sprintf("could not read session %s%s: %s", name, where, oneLine(readErr))
+	case p.Block == "":
+		m.msg = fmt.Sprintf("session %s has no panes", name)
+	default:
+		return m.jump(p)
+	}
+	return nil
+}
+
+// navEnter jumps to a pane, or a session or tab heading's active pane; a
+// server row folds or opens instead, it has no one place.
+func (m *Model) navEnter(r navRow) tea.Cmd {
+	n := m.nav
+	if r.place == nil {
+		if !r.foldable {
+			return nil
+		}
+		n.cursor = r.id
+		if r.folded {
+			m.openCursor()
+		} else if m.filter == "" {
+			n.folded[r.id] = true
+		}
+		m.showCursor()
+		return nil
+	}
+	if r.place.Block == "" {
+		if r.num > 0 {
+			return m.goToSession(r.num)
+		}
+		return m.jumpSession(r.err, r.text, r.server, r.place)
+	}
+	return m.jump(r.place)
+}
+
+func (m *Model) jump(p *actions.Place) tea.Cmd {
+	if p == nil || p.Block == "" {
+		return nil
+	}
+	return m.run(layers.Item{Run: actions.Jump(*p)}, "")
+}
+
+// navTap moves the cursor to the tapped row and does what enter does there;
+// a tapped open heading jumps to its active pane too.
+func (m *Model) navTap(id string) tea.Cmd {
+	for _, r := range m.navRows() {
+		if r.id != id {
+			continue
+		}
+		if r.stop {
+			m.nav.cursor, m.nav.moved = r.id, true
+		}
+		return m.navEnter(r)
+	}
+	return nil
+}
+
+// foldTarget is the row "the cursor is in": the innermost foldable row
+// drawn above the cursor's row that holds it.
+func (m *Model) foldTarget(fromParent bool) string {
+	n := m.nav
+	best := ""
+	for _, r := range m.navRows() {
+		if !r.foldable || r.folded && r.id == n.cursor && fromParent {
+			continue
+		}
+		if r.id == n.cursor || strings.HasPrefix(n.cursor, r.id+"/") {
+			if len(r.id) > len(best) {
+				best = r.id
+			}
+		}
+	}
+	return best
+}
+
+func (m *Model) toggleFold() {
+	n := m.nav
+	if n.folded[n.cursor] {
+		m.openCursor()
+		return
+	}
+	m.foldCursor()
+}
+
+func (m *Model) foldCursor() {
+	if m.filter != "" {
+		return
+	}
+	if id := m.foldTarget(true); id != "" {
+		m.nav.folded[id] = true
+		m.nav.cursor, m.nav.moved = id, true
+	}
+}
+
+// openCursor opens the folded row under the cursor and puts the cursor on
+// its first stop.
+func (m *Model) openCursor() {
+	n := m.nav
+	if !n.folded[n.cursor] {
+		return
+	}
+	id := n.cursor
+	delete(n.folded, id)
+	for _, r := range stops(m.navRows()) {
+		if strings.HasPrefix(r.id, id+"/") {
+			n.cursor = r.id
+			break
+		}
+	}
+	n.moved = true
+}
+
+// foldAll folds every session, or opens everything when all are folded.
+func (m *Model) foldAll() {
+	n := m.nav
+	var sessions []string
+	for si, slot := range n.servers {
+		for _, ss := range slot.data.Sessions {
+			sessions = append(sessions, fmt.Sprint(si)+"/"+ss.ID)
+		}
+	}
+	all := len(sessions) > 0
+	for _, s := range sessions {
+		all = all && n.folded[s]
+	}
+	n.folded = map[string]bool{}
+	if !all {
+		for _, s := range sessions {
+			n.folded[s] = true
+		}
+	}
+	m.settle()
+	n.moved = true
+}
+
+// showCursor scrolls so the cursor's line is on screen.
+func (m *Model) showCursor() {
+	m.settle()
+	for i, l := range m.body() {
+		if l.row == m.nav.cursor && l.row != "" {
+			b := m.budget()
+			if i < m.offset {
+				m.offset = i
+			} else if b > 0 && i >= m.offset+b {
+				m.offset = i - b + 1
+			}
+			break
+		}
+	}
+	m.clampOffset()
+}

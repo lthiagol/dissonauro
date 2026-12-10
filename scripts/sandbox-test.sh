@@ -2,8 +2,9 @@
 # Runs the module in a throwaway Rex server (own socket, own state, no restore)
 # and checks what can be checked without an app: the config loads cleanly, the
 # leader is bound to the launcher, the launcher opens the overlay binary,
-# whose actions reach the sandbox, and the overlay names both versions when
-# the launcher's version differs from its own.
+# whose actions reach the sandbox, the overlay names both versions when
+# the launcher's version differs from its own, and the places navigatr lists
+# a second sandbox server named in DZ_HOSTS_FILE (never `rex hosts`).
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -15,17 +16,22 @@ X=(-S "unix://$sock")
 # live server.
 export REX_SERVER="unix://$sock"
 case "$REX_SERVER" in "unix://$dir/"*.sock) ;; *) echo "guard: REX_SERVER is not a sandbox socket" >&2; rm -rf "$dir"; exit 1 ;; esac
-pid=
-cleanup() { [ -n "$pid" ] && kill "$pid" 2>/dev/null; wait 2>/dev/null; rm -rf "$dir"; }
+# The second server, the navigatr's other host.
+sockb="$dir/b.sock"
+XB=(-S "unix://$sockb")
+pid= pidb=
+cleanup() { [ -n "$pid" ] && kill "$pid" 2>/dev/null; [ -n "$pidb" ] && kill "$pidb" 2>/dev/null; wait 2>/dev/null; rm -rf "$dir"; }
 trap cleanup EXIT
 
 # The overlay block runs through the login shell, whose /etc/profile resets
 # PATH; overlay_test (test-only) points it at the test binary and this server.
 # The line ends in the install mark, so install keeps it instead of adding one.
 cat > "$dir/init.lua" <<EOF
-require("dissonauro").setup({ overlay_test = { program = "$dir/bin/dissonauro", env = { REX_SERVER = "unix://$sock" } } }) -- dissonauro
+require("dissonauro").setup({ overlay_test = { program = "$dir/bin/dissonauro", env = { REX_SERVER = "unix://$sock", DZ_HOSTS_FILE = "$dir/hosts" } } }) -- dissonauro
 EOF
-mkdir "$dir/state" "$dir/bin"
+echo "box unix://$sockb" > "$dir/hosts"
+mkdir "$dir/state" "$dir/bin" "$dir/stateb"
+: > "$dir/b.lua"
 (cd "$root" && go build -ldflags "-X main.version=v0.0.0-test" -o "$dir/bin/dissonauro" ./cmd/dissonauro)
 "$dir/bin/dissonauro" install --config-dir "$dir" --no-reload >/dev/null
 
@@ -45,7 +51,10 @@ echo 'return "v0.0.0-old"' > "$dir/dissonauro/version.lua"
 rex server run --listen "unix://$sock" --state-dir "$dir/state" --restore=false \
   --no-fs --config "$dir/init.lua" > "$dir/server.log" 2>&1 &
 pid=$!
-for _ in $(seq 50); do [ -S "$sock" ] && break; sleep 0.1; done
+rex server run --listen "unix://$sockb" --state-dir "$dir/stateb" --restore=false \
+  --no-fs --config "$dir/b.lua" > "$dir/serverb.log" 2>&1 &
+pidb=$!
+for _ in $(seq 50); do [ -S "$sock" ] && [ -S "$sockb" ] && break; sleep 0.1; done
 
 echo "config"
 km=$(rex "${X[@]}" keymap --json)
@@ -103,6 +112,18 @@ open_overlay
 check "opens again" "$(overlays)" "1"
 rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null
 wait_for 5 overlays 0 && ok "ctrl+c closes it" || bad "ctrl+c closes it: $(overlays) left"
+
+echo "places navigatr (j), two servers"
+rex "${XB[@]}" new farsess --json >/dev/null
+open_overlay
+rex "${X[@]}" send -b "$ob" j >/dev/null
+screen() { rex "${X[@]}" block capture -b "$ob" --unwrap 2>/dev/null; }
+shows() { screen | grep -qF -- "$1" && echo yes || echo no; }
+wait_for 5 "shows farsess" yes && ok "lists the other server's session" || bad "lists the other server's session: $(screen)"
+check "lists this server's session" "$(shows ' T ')" yes
+check "names both servers" "$(shows local)$(shows box)" yesyes
+rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null
+wait_for 5 overlays 0 && ok "ctrl+c closes the navigatr" || bad "ctrl+c closes the navigatr"
 
 echo "overlay tool (lazygit)"
 if command -v lazygit >/dev/null; then

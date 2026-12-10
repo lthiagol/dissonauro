@@ -92,13 +92,19 @@ comes from `$REX_BLOCK`. Run by hand, it needs a block id:
 dissonauro overlay --target "$REX_BLOCK"
 ```
 
-The root shows `session › tab › pane` of the target, then the `layers` and
-`tools` sections; a key opens a layer or runs an item. One-shot items close
+The root shows `session › tab › pane` of the target, then the `go to`,
+`layers` and `tools` sections; a key opens a layer or runs an item. One-shot items close
 the overlay (focusing the target), `↻` items keep it open. In every screen:
 `esc` clears the filter, else goes back, else closes; `⌫` back; `ctrl+c`
 close; `/` filter (`enter` keeps it); `↑ ↓ pgup pgdn ctrl+d ctrl+u` or the
 wheel scroll. On touch devices, tap a row to run it and tap the footer's
 `esc back` or `ctrl+c close`.
+`j` opens the places navigatr (`docs/navigatrs.md`): a tree of the sessions,
+tabs and panes of this server and of every host in `rex hosts list` (or the
+`DZ_HOSTS_FILE` lines), with each pane's agent state. `j` `k` move, `space`
+`h` `l` `x` fold, `1`–`9` go to a session of this server, `enter` or a tap
+jumps there, also on another server, through the app connected there under
+the same label.
 Renames ask for the name (prefilled), closing a session asks y/n. Errors
 show on the message line and the overlay stays open.
 

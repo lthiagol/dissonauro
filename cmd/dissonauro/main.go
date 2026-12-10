@@ -14,6 +14,7 @@ import (
 
 	"github.com/lthiagol/dissonauro/internal/actions"
 	"github.com/lthiagol/dissonauro/internal/layers"
+	"github.com/lthiagol/dissonauro/internal/places"
 	"github.com/lthiagol/dissonauro/internal/rex"
 	"github.com/lthiagol/dissonauro/internal/setup"
 	"github.com/lthiagol/dissonauro/internal/ui"
@@ -77,6 +78,9 @@ func overlay(args []string) int {
 	ctx := &actions.Ctx{Client: client, Target: *target, Self: os.Getenv("REX_BLOCK")}
 	m := ui.New(ctx, layers.NewRoot(layers.Tools(exec.LookPath)), v)
 	m.Note(ui.VersionMismatch(*launcher, version))
+	// The navigatrs read this server's hosts list, or DZ_HOSTS_FILE (tests).
+	hostsFile := os.Getenv("DZ_HOSTS_FILE")
+	m.Hosts = func() ([]places.Host, error) { return places.Hosts(hostsFile, update.CLIRex) }
 	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "dissonauro:", err)
 		return 1

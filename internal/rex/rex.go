@@ -3,12 +3,14 @@ package rex
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Client runs server API methods and client actions.
@@ -17,7 +19,15 @@ type Client interface {
 	Call(method string, args any) (json.RawMessage, error)
 	// Do runs `rex -C <client> do ACTION k=v…`.
 	Do(clientID, action string, args map[string]string) error
+	// At is a Client on another server (a host's label or an endpoint, as
+	// `rex -S` takes it; empty is this one) and session (empty: none, for
+	// server-wide methods). Its calls give up after CallTimeout.
+	At(server, session string) Client
 }
+
+// CallTimeout bounds each call of a Client made by At: a server that does not
+// answer must not hold up the others (docs/navigatrs.md).
+const CallTimeout = 3 * time.Second
 
 // CLI is the Client that execs the rex binary. The CLI finds the server by
 // itself and honours REX_SERVER.
@@ -27,6 +37,10 @@ type CLI struct {
 	Session string
 	// Bin is the rex executable; empty means "rex" on the PATH.
 	Bin string
+	// Server is the -S value; empty lets the CLI find the server by itself.
+	Server string
+	// Timeout, when set, kills a call that takes longer.
+	Timeout time.Duration
 }
 
 // NewCLI returns a CLI selecting the session that holds block.
@@ -39,8 +53,16 @@ func (c *CLI) bin() string {
 	return c.Bin
 }
 
+func (c *CLI) At(server, session string) Client {
+	return &CLI{Session: session, Bin: c.Bin, Server: server, Timeout: CallTimeout}
+}
+
 func (c *CLI) Call(method string, args any) (json.RawMessage, error) {
-	argv := []string{"api", "call", "-s", c.Session, method}
+	argv := []string{"api", "call"}
+	if c.Session != "" {
+		argv = append(argv, "-s", c.Session)
+	}
+	argv = append(argv, method)
 	if args != nil {
 		js, err := json.Marshal(args)
 		if err != nil {
@@ -75,10 +97,22 @@ func KeyValues(args map[string]string) []string {
 }
 
 func (c *CLI) run(argv []string) ([]byte, error) {
+	if c.Server != "" {
+		argv = append([]string{"-S", c.Server}, argv...)
+	}
+	ctx := context.Background()
+	if c.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, c.Timeout)
+		defer cancel()
+	}
 	var stdout, stderr bytes.Buffer
-	cmd := exec.Command(c.bin(), argv...)
+	cmd := exec.CommandContext(ctx, c.bin(), argv...)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return nil, fmt.Errorf("no answer within %v", c.Timeout)
+		}
 		if msg := OneLine(stderr.String()); msg != "" {
 			return nil, errors.New(msg)
 		}

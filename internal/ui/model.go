@@ -9,6 +9,7 @@ import (
 
 	"github.com/lthiagol/dissonauro/internal/actions"
 	"github.com/lthiagol/dissonauro/internal/layers"
+	"github.com/lthiagol/dissonauro/internal/places"
 	"github.com/lthiagol/dissonauro/internal/view"
 )
 
@@ -26,6 +27,11 @@ type Model struct {
 	view *view.View
 
 	layer *layers.Layer // nil on the root
+	// nav is the open places navigatr, nil otherwise.
+	nav *navigatr
+	// Hosts lists the other servers for the navigatrs; nil reads this
+	// server only.
+	Hosts func() ([]places.Host, error)
 	// filter is the query; filtering is true while it is being typed.
 	filter    string
 	filtering bool
@@ -74,6 +80,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.key(msg.String(), msg)
 	case tea.MouseMsg:
 		return m, m.mouse(msg)
+	case serverMsg, hostsMsg:
+		return m, m.arrived(msg)
 	}
 	return m, nil
 }
@@ -84,6 +92,11 @@ func (m *Model) key(k string, msg tea.KeyMsg) tea.Cmd {
 	}
 	if m.prompt != nil {
 		return m.promptKey(k, msg)
+	}
+	if m.nav != nil && !m.filtering {
+		if cmd, ok := m.navKey(k); ok {
+			return cmd
+		}
 	}
 	if m.scroll(k) {
 		return nil
@@ -134,12 +147,19 @@ func (m *Model) click(x, y int) tea.Cmd {
 		return nil
 	}
 	lines, _ := m.inside()
-	if y < 1 || y > len(lines) || lines[y-1].key == "" {
+	if y < 1 || y > len(lines) {
 		return nil
 	}
 	// A tap ends the filter typing, or the next key would go into the filter.
-	m.filtering = false
-	return m.press(lines[y-1].key)
+	switch ln := lines[y-1]; {
+	case ln.row != "":
+		m.filtering = false
+		return m.navTap(ln.row)
+	case ln.key != "":
+		m.filtering = false
+		return m.press(ln.key)
+	}
+	return nil
 }
 
 // escape clears the filter, else goes back, else closes.
@@ -147,7 +167,7 @@ func (m *Model) escape() tea.Cmd {
 	switch {
 	case m.filter != "":
 		m.setFilter("")
-	case m.layer != nil:
+	case m.layer != nil || m.nav != nil:
 		m.back()
 	default:
 		return m.close()
@@ -158,10 +178,10 @@ func (m *Model) escape() tea.Cmd {
 // back returns to the root, which is read again (managr's rule: the root
 // shows where the focus is now).
 func (m *Model) back() {
-	if m.layer == nil {
+	if m.layer == nil && m.nav == nil {
 		return
 	}
-	m.layer = nil
+	m.layer, m.nav = nil, nil
 	m.setFilter("")
 	m.msg = ""
 	m.reread()
@@ -218,6 +238,9 @@ func (m *Model) clampOffset() {
 // press runs the item (or opens the layer) on key k of this screen.
 func (m *Model) press(k string) tea.Cmd {
 	if m.layer == nil {
+		if k == "j" {
+			return m.openPlaces()
+		}
 		for i := range m.root.Layers {
 			if m.root.Layers[i].Key == k {
 				m.layer = &m.root.Layers[i]
