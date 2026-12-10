@@ -19,9 +19,6 @@ keys from the server's config. Actions in that config still act on the remote
 session, because Rex sends their `rex.session` calls to the server that holds
 it (`ctx.server`).
 
-The repo has no GitHub remote yet, so the server is the clone source over ssh
-(a GitHub remote will replace it later).
-
 On the server, in its checkout `~/coding/dissonauro` (needs `~/.local/bin` on
 the login PATH):
 
@@ -33,7 +30,7 @@ make install       # the launcher in the server's config, for iPad/iPhone
 On each Mac with the app:
 
 ```sh
-git clone agent@raphael:/home/agent/coding/dissonauro && cd dissonauro
+git clone https://github.com/lthiagol/dissonauro.git && cd dissonauro
 make install       # links lua/dissonauro into ~/.config/rex and adds the require line
 ```
 
