@@ -1,0 +1,43 @@
+{
+  "revision": 1,
+  "session_id": "session:01a260ce-7a16-7b20-b4b2-5fb6595bafa3",
+  "label": "one",
+  "active_window_id": "window:01a260ce-7a17-7d43-a48d-f8e486ae81be",
+  "windows": [
+    {
+      "window_id": "window:01a260ce-7a17-7d43-a48d-f8e486ae81be",
+      "label": "Window 86ae81be",
+      "focused_block_id": "block:01a260ce-7a16-7bf1-a8d6-3fa1973ba74a",
+      "layers": [
+        {
+          "layer_id": "layer:01a260ce-7a17-7d49-9db4-33acf75f5f5b",
+          "kind": "tiled",
+          "bounds": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "layout": {
+            "rect": [
+              0,
+              0,
+              1,
+              1
+            ],
+            "block_id": "block:01a260ce-7a16-7bf1-a8d6-3fa1973ba74a"
+          },
+          "blocks": [
+            {
+              "block_id": "block:01a260ce-7a16-7bf1-a8d6-3fa1973ba74a",
+              "label": "shell",
+              "creator_name": "com.superlogical.terminal",
+              "flavor": "com.superlogical.terminal.shell",
+              "host_id": "e1a2e267-3142-45f6-8220-e76eea35cbfd"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

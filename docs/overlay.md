@@ -117,7 +117,10 @@ Every layer: `esc` clears the filter, else goes back, else closes; `⌫` back;
 `ctrl+c` close; `/` filter; `↑ ↓ pgup pgdn ctrl+d ctrl+u` scroll.
 
 "The target's cwd" is `block.method` `process` → `foreground.cwd`
-(fall back to `child.cwd`, then nothing).
+(fall back to `child.cwd`, then nothing). If that call fails, the action still
+runs, in Rex's default directory, and the error is not shown: a split or new
+tab is never refused over its cwd. This is the one error the overlay does not
+report.
 
 ### Tools
 

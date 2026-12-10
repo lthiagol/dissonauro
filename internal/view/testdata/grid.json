@@ -1,0 +1,130 @@
+{
+  "revision": 11,
+  "session_id": "session:01a260ce-7a93-702e-beb4-c2e05d5314e0",
+  "label": "grid",
+  "active_window_id": "window:01a260ce-7a93-7bab-9a85-5339c40e610f",
+  "windows": [
+    {
+      "window_id": "window:01a260ce-7a93-7bab-9a85-5339c40e610f",
+      "label": "Window c40e610f",
+      "focused_block_id": "block:01a260ce-7a93-70d0-b76c-a06e47f95b2a",
+      "layers": [
+        {
+          "layer_id": "layer:01a260ce-7a93-7bb0-9475-c6fa05301a8f",
+          "kind": "tiled",
+          "bounds": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "layout": {
+            "rect": [
+              0,
+              0,
+              1,
+              1
+            ],
+            "split": {
+              "split_id": "split:01a260ce-7ab7-7df3-acd1-09fc78cc5704",
+              "direction": "horizontal",
+              "ratio": 0.5,
+              "before": {
+                "rect": [
+                  0,
+                  0,
+                  0.5,
+                  1
+                ],
+                "split": {
+                  "split_id": "split:01a260ce-7acb-7897-9097-3a47973d1df0",
+                  "direction": "vertical",
+                  "ratio": 0.5,
+                  "before": {
+                    "rect": [
+                      0,
+                      0,
+                      0.5,
+                      0.5
+                    ],
+                    "block_id": "block:01a260ce-7a93-70d0-b76c-a06e47f95b2a"
+                  },
+                  "after": {
+                    "rect": [
+                      0,
+                      0.5,
+                      0.5,
+                      0.5
+                    ],
+                    "block_id": "block:01a260ce-7aca-7b36-bafd-6143fe168d7e"
+                  }
+                }
+              },
+              "after": {
+                "rect": [
+                  0.5,
+                  0,
+                  0.5,
+                  1
+                ],
+                "split": {
+                  "split_id": "split:01a260ce-7adf-7044-b4b4-df4e34cc37b2",
+                  "direction": "vertical",
+                  "ratio": 0.5,
+                  "before": {
+                    "rect": [
+                      0.5,
+                      0,
+                      0.5,
+                      0.5
+                    ],
+                    "block_id": "block:01a260ce-7ab7-71eb-b7ee-fa39ccaee446"
+                  },
+                  "after": {
+                    "rect": [
+                      0.5,
+                      0.5,
+                      0.5,
+                      0.5
+                    ],
+                    "block_id": "block:01a260ce-7ade-714a-8f32-1b8a163dd2f9"
+                  }
+                }
+              }
+            }
+          },
+          "blocks": [
+            {
+              "block_id": "block:01a260ce-7a93-70d0-b76c-a06e47f95b2a",
+              "label": "tl",
+              "creator_name": "com.superlogical.terminal",
+              "flavor": "com.superlogical.terminal.shell",
+              "host_id": "e1a2e267-3142-45f6-8220-e76eea35cbfd"
+            },
+            {
+              "block_id": "block:01a260ce-7aca-7b36-bafd-6143fe168d7e",
+              "label": "bl",
+              "creator_name": "com.superlogical.terminal",
+              "flavor": "com.superlogical.terminal.shell",
+              "host_id": "e1a2e267-3142-45f6-8220-e76eea35cbfd"
+            },
+            {
+              "block_id": "block:01a260ce-7ab7-71eb-b7ee-fa39ccaee446",
+              "label": "tr",
+              "creator_name": "com.superlogical.terminal",
+              "flavor": "com.superlogical.terminal.shell",
+              "host_id": "e1a2e267-3142-45f6-8220-e76eea35cbfd"
+            },
+            {
+              "block_id": "block:01a260ce-7ade-714a-8f32-1b8a163dd2f9",
+              "label": "br",
+              "creator_name": "com.superlogical.terminal",
+              "flavor": "com.superlogical.terminal.shell",
+              "host_id": "e1a2e267-3142-45f6-8220-e76eea35cbfd"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
