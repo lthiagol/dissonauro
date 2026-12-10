@@ -19,7 +19,7 @@ carries both parts, so one command sets up any machine and one updates it.
   directory, else `$XDG_CONFIG_HOME/rex`, else `~/.config/rex`), plus a
   `version.lua` holding the binary's version, adds the line
   `require("dissonauro").setup({}) -- dissonauro` to `DIR/init.lua` if no line
-  ends in `-- dissonauro`, then runs `rex config reload` unless `--no-reload`.
+  ends in `-- dissonauro`, then runs `rex config reload` (on REX_SERVER when set) unless `--no-reload` or `DZ_NO_RELOAD=1`.
   A failed reload (no `rex`, no local server, a Mac app) is not an error: it
   prints one line saying to run "Reload Config" in the app. If `DIR/dissonauro`
   is a symlink (a developer's `make install`), it is left alone with a note.
@@ -69,10 +69,24 @@ leaves the float open with the error and waits for a key.
 
 ## Updating every server
 
-`dissonauro update --all`: for each host in `rex hosts list` (plus the local
-server), run `dissonauro update` there through `rex -S <host>` — a command in a
-throwaway, unfocused block of a session on that host, waiting for its exit
-status (`rex run --wait`) and closing what it created — and print one line per
-host: updated to V / already V / not installed (bootstrap with install.sh) /
-unreachable / failed: <message>. Hosts are independent: one failing does not
+`dissonauro update --all`: for the local server (the one `REX_SERVER` names
+when it is set, else this machine's default server, counted once) and each host
+in `rex hosts list --json` (read only; entries are reached by their label with
+`-S`), run `dissonauro update` there and print one line per host: updated to V
+/ already V / not installed (bootstrap with install.sh) / unreachable / failed:
+<message>. Hosts are visited in turn and are independent: one failing does not
 stop the others.
+
+On each host it runs `rex -S <host> new <label> --keep-open --json -- dissonauro
+update`, a throwaway session no client shows, then `wait --json` on its block
+for the exit status, `capture` for its screen, and `kill <label>`. The label is
+unique per run (`dz-update-<pid>-<random>`), so the session is killed by it on
+every path: success, failure, a lost reply from `new`, and an interrupt (the
+rex children run in their own process group, so Ctrl-C reaches only
+dissonauro, which kills the session and exits 130). A kill that fails is added
+to the host's line (`; could not close session <label>: <error>`).
+
+`--check` and `--force` go along to each host; `--no-reload` goes along as
+`DZ_NO_RELOAD=1`; `--config-dir` is refused with `--all`. `--hosts-file FILE`
+(or `DZ_HOSTS_FILE`) replaces `rex hosts list` with `label endpoint` lines;
+tests use it, because the hosts list is the user's own.

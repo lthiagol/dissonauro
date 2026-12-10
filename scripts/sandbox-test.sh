@@ -11,6 +11,10 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 dir=$(mktemp -d "/run/user/$(id -u)/dzs.XXXX")
 sock="$dir/rex.sock"
 X=(-S "unix://$sock")
+# Guard: every rex command here must reach this sandbox, never the user's
+# live server.
+export REX_SERVER="unix://$sock"
+case "$REX_SERVER" in "unix://$dir/"*.sock) ;; *) echo "guard: REX_SERVER is not a sandbox socket" >&2; rm -rf "$dir"; exit 1 ;; esac
 pid=
 cleanup() { [ -n "$pid" ] && kill "$pid" 2>/dev/null; wait 2>/dev/null; rm -rf "$dir"; }
 trap cleanup EXIT

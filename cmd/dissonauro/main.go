@@ -2,10 +2,13 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
+	"syscall"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -25,6 +28,7 @@ const usage = `usage: dissonauro overlay --target BLOCK [--launcher-version V]
        dissonauro install [--config-dir DIR] [--no-reload]
        dissonauro uninstall [--config-dir DIR] [--no-reload]
        dissonauro update [--check] [--force] [--config-dir DIR] [--no-reload]
+       dissonauro update --all [--check] [--force] [--hosts-file FILE]
        dissonauro version`
 
 func main() {
@@ -85,7 +89,7 @@ func overlay(args []string) int {
 func runSetup(name string, do func(setup.Options) error, args []string) int {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	dir := fs.String("config-dir", "", "Rex's config dir (default: $REX_CONFIG's dir, else $XDG_CONFIG_HOME/rex, else ~/.config/rex)")
-	noReload := fs.Bool("no-reload", false, "do not run rex config reload")
+	noReload := fs.Bool("no-reload", os.Getenv("DZ_NO_RELOAD") == "1", "do not run rex config reload")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -99,7 +103,7 @@ func runSetup(name string, do func(setup.Options) error, args []string) int {
 		o.Dir = d
 	}
 	if !*noReload {
-		o.Reload = func() error { return exec.Command("rex", "config", "reload").Run() }
+		o.Reload = reloadRex
 	}
 	if err := do(o); err != nil {
 		fmt.Fprintf(os.Stderr, "dissonauro %s: %v\n", name, err)
@@ -116,9 +120,14 @@ func runUpdate(args []string) int {
 	check := fs.Bool("check", false, "only say whether a newer release exists")
 	force := fs.Bool("force", false, "update a dev build too")
 	dir := fs.String("config-dir", "", "forwarded to install")
-	noReload := fs.Bool("no-reload", false, "forwarded to install")
+	noReload := fs.Bool("no-reload", os.Getenv("DZ_NO_RELOAD") == "1", "forwarded to install")
+	all := fs.Bool("all", false, "update this server and every host in rex hosts list")
+	hostsFile := fs.String("hosts-file", os.Getenv("DZ_HOSTS_FILE"), `with --all: "label endpoint" lines instead of rex hosts list`)
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if *all {
+		return runUpdateAll(*check, *force, *noReload, *dir, *hostsFile)
 	}
 	o := update.Options{BaseURL: os.Getenv("DZ_BASE_URL"), Version: version, Check: *check, Force: *force}
 	if *dir != "" {
@@ -132,6 +141,61 @@ func runUpdate(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// runUpdateAll runs `dissonauro update` on every Rex host, one line each.
+// DZ_BASE_URL goes along to each host, so tests reach their fake releases.
+// The local server is the one REX_SERVER names, else the default one. An
+// interrupt kills the session in use before exiting.
+func runUpdateAll(check, force, noReload bool, dir, hostsFile string) int {
+	o, err := allOptions(check, force, noReload, dir, hostsFile)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "dissonauro update:", err)
+		return 2
+	}
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	o.Interrupt, o.Exit = sig, os.Exit
+	if err := update.All(o); err != nil {
+		fmt.Fprintln(os.Stderr, "dissonauro update:", err)
+		return 1
+	}
+	return 0
+}
+
+// allOptions turns update's flags into what --all does on each host.
+// --config-dir names a directory on this machine, which means nothing on the
+// others, so it is refused; --no-reload goes along as DZ_NO_RELOAD=1.
+func allOptions(check, force, noReload bool, dir, hostsFile string) (update.AllOptions, error) {
+	o := update.AllOptions{Rex: update.CLIRex, Out: os.Stdout, Local: os.Getenv("REX_SERVER"), HostsFile: hostsFile}
+	if dir != "" {
+		return o, errors.New("--config-dir cannot be used with --all")
+	}
+	if check {
+		o.Args = append(o.Args, "--check")
+	}
+	if force {
+		o.Args = append(o.Args, "--force")
+	}
+	// DZ_NO_RELOAD=1 goes along too: tests set it so no host's install
+	// reloads a server outside the sandbox.
+	if v := os.Getenv("DZ_BASE_URL"); v != "" {
+		o.Env = append(o.Env, "DZ_BASE_URL="+v)
+	}
+	if noReload {
+		o.Env = append(o.Env, "DZ_NO_RELOAD=1")
+	}
+	return o, nil
+}
+
+// reloadRex asks Rex to read its config again: the server REX_SERVER names
+// when it is set, else this machine's own, never starting one.
+func reloadRex() error {
+	args := []string{"--autostart=false"}
+	if s := os.Getenv("REX_SERVER"); s != "" {
+		args = append(args, "-S", s)
+	}
+	return exec.Command("rex", append(args, "config", "reload")...).Run()
 }
 
 // fail shows msg until a key is pressed, then returns exit status 1.
