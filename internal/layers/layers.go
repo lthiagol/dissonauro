@@ -17,6 +17,7 @@ const (
 	AskText        // a name; the action gets what was typed
 	AskConfirm     // y/n; the action gets "y" or "n"
 	AskHost        // a host picked from the hosts list; the action gets its label
+	AskLayout      // a layout picked from the layouts file; the picker then asks the session's name
 )
 
 // Current names the value a text prompt starts with, so a rename edits the
@@ -175,6 +176,10 @@ func All() []Layer {
 				{Key: "n", Section: "session", Desc: "new session", Ask: AskText, Prompt: "session name", Run: actions.NewSession},
 				{Key: "r", Section: "session", Desc: "rename session", Ask: AskText, Prompt: "session name", Current: CurrentSession, Run: actions.RenameSession},
 				{Key: "x", Section: "session", Desc: "close session", Ask: AskConfirm, Prompt: "close this session?", Run: actions.CloseSession},
+				// The layout picker makes the item that runs (with the layout's name), so
+				// this Run is never called: it names the action the picker starts.
+				{Key: "l", Section: "layout", Desc: "new session from layout", Ask: AskLayout, Prompt: "layout", Run: actions.NewSessionFromLayout("")},
+				{Key: "S", Section: "layout", Desc: "save this session as a layout", Ask: AskText, Prompt: "layout name", Current: CurrentSession, Run: actions.SaveLayout},
 			}, digits("switch", "show session %d", false, actions.ShowSession)...),
 				Item{Key: "h", Section: "app", Desc: "new session on a host", Run: actions.NewSessionOnHost},
 				Item{Key: "o", Section: "app", Desc: "collapse other sessions", Run: actions.CollapseOtherSessions},

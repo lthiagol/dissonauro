@@ -9,7 +9,8 @@
 # agents navigatr lists a pane that reported a status, a ctrl+a pressed in
 # the overlay reaches the pane beside the shell, and a ctrl+a the
 # client takes before the overlay does (the leader run from the overlay) does
-# too.
+# too, and a session starts from a layout of the layouts file and is saved as
+# one.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -37,7 +38,7 @@ trap cleanup EXIT
 # The line ends in the install mark, so install keeps it instead of adding one.
 cat > "$dir/init.lua" <<EOF
 rex.bind("cmd+d", "pane.split", { direction = "right" })
-require("dissonauro").setup({ icons = "plain", overlay_test = { program = "$dir/bin/dissonauro", env = { REX_SERVER = "unix://$sock", DZ_HOSTS_FILE = "$dir/hosts", DZ_STATE_DIR = "$dir/last" } } }) -- dissonauro
+require("dissonauro").setup({ icons = "plain", overlay_test = { program = "$dir/bin/dissonauro", env = { REX_SERVER = "unix://$sock", DZ_HOSTS_FILE = "$dir/hosts", DZ_STATE_DIR = "$dir/last", DZ_LAYOUTS = "$dir/layouts.json" } } }) -- dissonauro
 EOF
 echo "box unix://$sockb" > "$dir/hosts"
 mkdir "$dir/state" "$dir/bin" "$dir/stateb"
@@ -468,6 +469,55 @@ open_overlay
 rex "${X[@]}" send -b "$ob" '`' >/dev/null
 wait_for 5 scratch_state normal && ok "the scratch key restores it" || bad "the scratch key restores it: $(scratch_state)"
 check "the scratch float is never closed" "$(scratch_floats)" "1"
+wait_for 5 overlays 0 || bad "the overlay is still open: $(overlays) left"
+
+echo "layouts: a session from a layout (s l), and this session saved as one (s S)"
+# Two tabs, a split with a command in one pane, and a float. The panes' cwd is
+# the sandbox dir, so it is a real directory on the server.
+cat > "$dir/layouts.json" <<JSON
+{"layouts":[{"name":"two-tabs","tabs":[
+  {"name":"code","layout":{"split":"right","ratio":0.6,"a":{"cwd":"$dir"},"b":{"label":"logs","command":["sleep","300"]}},
+   "floats":[{"bounds":[0.1,0.1,0.8,0.8],"layout":{"label":"dz:scratch"}}]},
+  {"name":"more","layout":{"cwd":"$dir"}}
+]}]}
+JSON
+open_overlay
+rex "${X[@]}" send -b "$ob" s >/dev/null
+rex "${X[@]}" send -b "$ob" l >/dev/null
+wait_for 5 "shows two-tabs" yes && ok "the picker lists the layout" || bad "the picker lists the layout: $(screen)"
+# enter picks it and asks the name, prefilled; enter again starts the session.
+rex "${X[@]}" send-key -b "$ob" enter >/dev/null
+rex "${X[@]}" send-key -b "$ob" enter >/dev/null
+layout_session() { rex "${X[@]}" api call session.list | jq -r '[.sessions[] | select(.label == "two-tabs") | .session_id] | first // ""'; }
+has_layout_session() { [ -n "$(layout_session)" ] && echo yes || echo no; }
+wait_for 5 has_layout_session yes || bad "no session named two-tabs was made"
+nsid=$(layout_session)
+nview() { rex "${X[@]}" api call -s "$nsid" session.view; }
+check "the session has the layout's tabs" "$(nview | jq -c '[.windows[].label]')" '["code","more"]'
+check "the first tab splits right, 0.6 to the left" \
+  "$(nview | jq -c '[.windows[0].layers[] | select(.kind == "tiled") | .layout.split | [.direction, .ratio]][0]')" '["horizontal",0.6]'
+check "the float is in the first tab" \
+  "$(nview | jq '[.windows[0].layers[] | select(.kind != "tiled") | .blocks[] | select(.label == "dz:scratch")] | length')" "1"
+lb=$(nview | jq -r '[.windows[0].layers[].blocks[] | select(.label == "logs") | .block_id] | first // ""')
+wait_for 5 "fg_name $lb" sleep && ok "the pane runs its command" || bad "the pane runs its command: $(fg_name "$lb")"
+rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null 2>&1 || true
+wait_for 5 overlays 0 && ok "the overlay closes" || bad "the overlay closes: $(overlays) left"
+
+# Save this session (the shell's, in the first session) as a layout: the name
+# is typed over the prefilled label.
+open_overlay
+rex "${X[@]}" send -b "$ob" s >/dev/null
+rex "${X[@]}" send -b "$ob" S >/dev/null
+rex "${X[@]}" send-key -b "$ob" ctrl+u >/dev/null
+rex "${X[@]}" send -b "$ob" saved >/dev/null
+rex "${X[@]}" send-key -b "$ob" enter >/dev/null
+saved_msg() { screen | grep -qF "saved layout saved" && echo yes || echo no; }
+wait_for 5 saved_msg yes && ok "saves the session as a layout" || bad "saves the session as a layout: $(screen)"
+check "the file is valid JSON" "$(jq -e . "$dir/layouts.json" >/dev/null && echo yes)" yes
+check "the saved layout has this session's tabs" \
+  "$(jq -r '.layouts[] | select(.name == "saved") | .tabs | length' "$dir/layouts.json")" "$(view | jq '.windows | length')"
+check "the other layout is kept" "$(jq -r '.layouts | map(.name) | join(",")' "$dir/layouts.json")" "two-tabs,saved"
+rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null
 wait_for 5 overlays 0 || bad "the overlay is still open: $(overlays) left"
 
 exit $fail

@@ -157,6 +157,8 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 | | `r` | rename session (asks) | `session.set_label` | |
 | | `o` | collapse other sessions in the app's sidebar, this one stays open | app `session.collapse_others session_id=<this session>` via `rex -C … do` | closes |
 | | `x` | close session (asks y/n) | `session.destroy` | |
+| | `l` | new session from a layout: pick it, then its name (docs/layouts.md) | `session.create`, `session.new_layer` + app `session.select` via `rex -C … do` | closes |
+| | `S` | save this session as a layout (asks the name, docs/layouts.md) | `session.view`, `block.method` `process`; writes the layouts file | |
 | | `1`–`9` | show session N (in `session.list` order) | app `session.select` | |
 | tabs | `n` | new tab, shell in target's cwd | `new_window` | |
 | | `r` | rename tab (asks) | `set_window_label` | |
@@ -180,6 +182,11 @@ Every layer: `esc` clears the filter, else goes back, else closes; `⌫` back;
 "This float" in the floats layer is the float holding the target; on a tiled
 pane those actions say so and do nothing. Unfloat (panes `u`) and the float
 actions never touch the overlay's own float.
+
+Layouts: `s` `l` opens the layout picker over the layouts file, the same
+picker as the hosts (`/` filters, `enter` or a tap picks, `esc` goes back);
+the name the session gets is asked after the pick. docs/layouts.md has the file
+format and what a save keeps.
 
 Hosts: `c` and `d` open the host picker: the hosts the places navigatr reads
 (`DZ_HOSTS_FILE`, else `rex hosts list`), read when it opens. A row is the
@@ -413,6 +420,7 @@ internal/fuzzy/              the matcher of every filter: fzf-style, scores and 
 internal/places/             reads every server into servers › sessions › tabs › panes (no UI)
 internal/icons/              every symbol drawn, one table, two sets (Nerd, Plain)
 internal/history/            the last two places the overlay moved between (tab), one file on the server
+internal/layouts/            the layouts file: named session templates, read, checked and written
 internal/theme/              every colour drawn, one table by role, two palettes (Macchiato, Terminal)
 ```
 

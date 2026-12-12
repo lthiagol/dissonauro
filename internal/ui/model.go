@@ -335,12 +335,15 @@ func (m *Model) press(k string) tea.Cmd {
 	return nil
 }
 
-// runItem does what the item's key does: an item that asks for a host opens
-// the picker, one that asks for text or yes/no opens its prompt, the rest run.
+// runItem does what the item's key does: an item that asks for a host or a
+// layout opens its picker, one that asks for text or yes/no opens its prompt,
+// the rest run.
 func (m *Model) runItem(it layers.Item) tea.Cmd {
 	switch {
 	case it.Ask == layers.AskHost:
 		return m.openPicker(it)
+	case it.Ask == layers.AskLayout:
+		return m.openLayouts()
 	case it.Ask != layers.AskNothing:
 		m.prompt = &prompt{item: it, value: []rune(m.current(it.Current))}
 		m.msg = ""

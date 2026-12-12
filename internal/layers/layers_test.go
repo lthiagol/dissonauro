@@ -28,8 +28,8 @@ func TestEveryItemRunsAndKeysAreUnique(t *testing.T) {
 				t.Errorf("%s: key %s twice", l.ID, it.Key)
 			}
 			seen[it.Key] = true
-			// The host picker asks with a list, not a prompt.
-			if it.Ask != AskNothing && it.Ask != AskHost && it.Prompt == "" {
+			// The host and layout pickers ask with a list, not a prompt.
+			if it.Ask != AskNothing && it.Ask != AskHost && it.Ask != AskLayout && it.Prompt == "" {
 				t.Errorf("%s %s asks without a prompt", l.ID, it.Key)
 			}
 		}
@@ -102,6 +102,15 @@ func TestRepeatAndAsk(t *testing.T) {
 	}
 	if item(t, "sessions", "x").Ask != AskConfirm {
 		t.Error("close session should ask y/n")
+	}
+}
+
+func TestSessionLayoutKeys(t *testing.T) {
+	if it := item(t, "sessions", "l"); it.Ask != AskLayout {
+		t.Errorf("new session from layout asks %v, want the layout picker", it.Ask)
+	}
+	if it := item(t, "sessions", "S"); it.Ask != AskText || it.Current != CurrentSession {
+		t.Errorf("save as layout asks %v from %v, want a name prefilled with the session's", it.Ask, it.Current)
 	}
 }
 

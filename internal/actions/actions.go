@@ -50,6 +50,8 @@ type Ctx struct {
 	Self string
 	// StateDir holds the last-place history (last.go); empty keeps none.
 	StateDir string
+	// LayoutsFile is the layouts file (layouts.go); empty means none.
+	LayoutsFile string
 }
 
 // Func is an action. input is what the user typed when the item asks for it.
@@ -100,13 +102,32 @@ func (c *Ctx) targetWindow() (*view.View, *view.Window, *view.Layer, error) {
 // starts in Rex's default directory, which is no reason to refuse the action.
 // The error is deliberately not shown (docs/overlay.md, "The target's cwd").
 func (c *Ctx) Cwd() string {
-	var p struct {
-		Foreground *struct{ Cwd string } `json:"foreground"`
-		Child      *struct{ Cwd string } `json:"child"`
-	}
-	if err := c.call("block.method", map[string]any{"block_id": c.Target, "method": "process"}, &p); err != nil {
+	p, err := c.processOf(c.Target)
+	if err != nil {
 		return ""
 	}
+	return p.cwd()
+}
+
+// procInfo is block.method process's answer: the foreground program of a
+// block, and its shell (the child).
+type procInfo struct {
+	Foreground *program `json:"foreground"`
+	Child      *program `json:"child"`
+}
+
+type program struct {
+	Argv0 string `json:"argv0"`
+	Cwd   string `json:"cwd"`
+}
+
+func (c *Ctx) processOf(block string) (procInfo, error) {
+	var p procInfo
+	err := c.call("block.method", map[string]any{"block_id": block, "method": "process"}, &p)
+	return p, err
+}
+
+func (p procInfo) cwd() string {
 	if p.Foreground != nil && p.Foreground.Cwd != "" {
 		return p.Foreground.Cwd
 	}

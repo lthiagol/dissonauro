@@ -11,15 +11,8 @@ import (
 
 // The host picker (docs/overlay.md, "Hosts"): connect and disconnect act on
 // a host chosen from the hosts list, the one the places navigatr reads
-// (DZ_HOSTS_FILE, else rex hosts list). It is a navigatr whose rows are the
-// hosts, so the cursor, the filter and taps are its own. It only reads the
-// list; nothing runs until a row is picked.
-
-// hostPick is the picker's state: the item to run on the host picked.
-type hostPick struct {
-	act   layers.Item
-	hosts []places.Host
-}
+// (DZ_HOSTS_FILE, else rex hosts list). A row is a host, its endpoint dimmed,
+// and a pick runs the item with the host's label (picker.go).
 
 // openPicker reads the hosts list and opens the picker over the layer the item
 // is in. A list that cannot be read is said on the layer's message line.
@@ -29,7 +22,13 @@ func (m *Model) openPicker(it layers.Item) tea.Cmd {
 		m.msg = oneLine(err.Error())
 		return nil
 	}
-	m.nav = &navigatr{pick: &hostPick{act: it, hosts: hosts}}
+	var rows []navRow
+	for i := range hosts {
+		h := hosts[i]
+		rows = append(rows, navRow{id: fmt.Sprint(i), text: h.Label, hint: h.Server, stop: true,
+			run: func() tea.Cmd { return m.run(it, h.Label) }})
+	}
+	m.nav = &navigatr{pick: &picker{title: it.Desc, rows: rows, empty: "no hosts"}}
 	m.setFilter("")
 	m.msg = ""
 	return nil
@@ -41,36 +40,4 @@ func (m *Model) hostList() ([]places.Host, error) {
 		return nil, nil
 	}
 	return m.Hosts()
-}
-
-// pickRows are the hosts the filter keeps, ranked as the places are (docs/
-// overlay.md, "Filters"); with no query, the list's order. A row is the host's
-// label, then its endpoint dimmed.
-func (m *Model) pickRows() []navRow {
-	var rows []navRow
-	for i := range m.nav.pick.hosts {
-		h := &m.nav.pick.hosts[i]
-		rows = append(rows, navRow{id: fmt.Sprint(i), text: h.Label, hint: h.Server, stop: true, picked: h})
-	}
-	return rankRows(m.filter, rows)
-}
-
-// pickKey handles the picker's keys: the cursor moves and enter picks. The
-// digits and the fold keys mean nothing on this screen; the rest are the
-// common ones (esc, ⌫, the filter, the scroll keys).
-func (m *Model) pickKey(k string) (tea.Cmd, bool) {
-	switch k {
-	case "j", "k", "up", "down", "enter":
-		return m.navKeyMove(k), true
-	case "esc", "backspace", "/", "pgup", "pgdown", "ctrl+u", "ctrl+d":
-		return nil, false
-	default:
-		return nil, true
-	}
-}
-
-// pickHost runs the picker's item on the host: the action gets the label, as
-// the hosts list names it. A failure stays on the picker's message line.
-func (m *Model) pickHost(h *places.Host) tea.Cmd {
-	return m.run(m.nav.pick.act, h.Label)
 }

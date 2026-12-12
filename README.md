@@ -126,6 +126,9 @@ by state (`◉1 ◐2`), read once when the overlay opens.
 `s` opens the sessions layer: `h` creates a session on a host (the app's host
 picker), `o` collapses the other sessions in the app's sidebar, and `[` `]`
 (`{` `}` for tabs) move to the previous or next session (tab).
+`s` `l` starts a session from a named layout in
+`~/.config/dissonauro/layouts.json`, and `s` `S` saves this session as one
+(`docs/layouts.md`).
 Renames ask for the name (prefilled), closing a session asks y/n. Errors
 show on the message line and the overlay stays open.
 

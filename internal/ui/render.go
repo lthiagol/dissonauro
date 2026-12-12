@@ -419,7 +419,7 @@ func (m *Model) View() string {
 func (m *Model) crumb() string {
 	switch {
 	case m.nav != nil && m.nav.pick != nil:
-		return "dissonauro › " + m.nav.pick.act.Desc
+		return "dissonauro › " + m.nav.pick.title
 	case m.nav != nil && m.nav.agents:
 		return "dissonauro › agents"
 	case m.nav != nil && m.nav.search:

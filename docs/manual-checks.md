@@ -73,3 +73,14 @@ Rows marked "app action, not checked in a sandbox" name app actions taken from t
 - Press `ctrl+a`, then `` ` `` again with a pane outside the float as the target: the float disappears and that pane has focus; `ctrl+a` `` ` `` brings it back.
 - The scratch float covers about 80% of the tab, centred.
 - Close the shell in the scratch float with `exit`: the float goes with it; the next `` ` `` opens a new one.
+
+## Layouts (u18)
+
+- Put a layout in `~/.config/dissonauro/layouts.json` on the server (docs/layouts.md), open the overlay, press `s` then `l`: the picker lists its name with its tab count (`2 tabs`); `/` and a part of the name keeps only that row.
+- Press `enter` on the layout: the session name asks, prefilled with the layout's name; `esc` goes back to the picker without creating anything.
+- `enter` at the name: the app shows the new session with its tabs, splits, commands and floats, and the overlay closes.
+- In the new session, the pane with a command runs it (`tail -f` shows its lines); a pane with a cwd starts in that directory.
+- Press `s` then `S` in a session, type a name, `enter`: the message line says `saved layout <name>`, and the layout is in the picker on the next `s` `l`.
+- Save the same name again: the layout is replaced in place, the other layouts stay.
+- Break the file (a trailing comma), then `s` `l`: the message line names the file and the JSON error on one line, and the overlay stays open.
+- The same picker and save work from the iPad and iPhone (taps pick a layout row; the name prompt takes keys).

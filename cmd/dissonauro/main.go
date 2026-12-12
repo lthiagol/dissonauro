@@ -17,6 +17,7 @@ import (
 	"github.com/lthiagol/dissonauro/internal/icons"
 	"github.com/lthiagol/dissonauro/internal/keys"
 	"github.com/lthiagol/dissonauro/internal/layers"
+	"github.com/lthiagol/dissonauro/internal/layouts"
 	"github.com/lthiagol/dissonauro/internal/places"
 	"github.com/lthiagol/dissonauro/internal/rex"
 	"github.com/lthiagol/dissonauro/internal/setup"
@@ -93,7 +94,12 @@ func overlay(args []string) int {
 		return fail("dissonauro overlay: " + err.Error())
 	}
 	stateDir, historyNote := lastPlaceDir(dir)
-	ctx := &actions.Ctx{Client: client, Target: *target, Self: os.Getenv("REX_BLOCK"), StateDir: stateDir}
+	// The layouts file is read by the sessions layer (docs/layouts.md).
+	layoutsFile, err := layouts.Path()
+	if err != nil {
+		return fail("dissonauro overlay: " + err.Error())
+	}
+	ctx := &actions.Ctx{Client: client, Target: *target, Self: os.Getenv("REX_BLOCK"), StateDir: stateDir, LayoutsFile: layoutsFile}
 	m := ui.New(ctx, layers.NewRoot(layers.Tools(exec.LookPath)), v)
 	m.Note(joinNotes(ui.VersionMismatch(*launcher, version), historyNote))
 	// The launcher sets DZ_PASSTHROUGH=ctrl+a when the leader is ctrl+a, so

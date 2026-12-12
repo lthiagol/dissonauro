@@ -370,14 +370,14 @@ func TestFailingActionShowsMessageAndStays(t *testing.T) {
 
 func TestScrollPositionWhenRowsOverflow(t *testing.T) {
 	m, _ := newModel(t, 60, 10)
-	press(m, "s") // 19 lines, three of them headings; budget 10-2-2 = 6
-	has(t, m, "6/19", "n  new session")
+	press(m, "s") // 23 lines, four of them headings; budget 10-2-2 = 6
+	has(t, m, "6/23", "n  new session")
 	press(m, "down")
-	has(t, m, "7/19", "1  show session 1")
-	press(m, "pgdown", "pgdown", "pgdown")
-	has(t, m, "16/19", "9  show session 9")
+	has(t, m, "7/23", "l  new session from layout")
+	press(m, "pgdown", "pgdown", "pgdown", "pgdown")
+	has(t, m, "19/23", "9  show session 9")
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 40})
-	lacks(t, m, "/19")
+	lacks(t, m, "/23")
 }
 
 func TestNarrowRowsCutByPhrasesNeverPastFrame(t *testing.T) {
@@ -481,7 +481,7 @@ func TestTapOnToolRowTogglesTheFloat(t *testing.T) {
 
 func TestTapOnScrolledListHitsTheDrawnRow(t *testing.T) {
 	m, f := newModel(t, 60, 10)
-	press(m, "s", "pgdown", "pgdown", "pgdown")
+	press(m, "s", "pgdown", "pgdown", "pgdown", "pgdown", "pgdown")
 	y := lineOf(t, m, "9  show session 9")
 	f.Calls = nil
 	tap(m, 5, y)
@@ -541,11 +541,11 @@ func TestTapInPromptDoesNothing(t *testing.T) {
 func TestWheelScrolls(t *testing.T) {
 	m, _ := newModel(t, 60, 10)
 	press(m, "s")
-	has(t, m, "6/19")
+	has(t, m, "6/23")
 	wheel(m, tea.MouseButtonWheelDown)
-	has(t, m, "7/19")
+	has(t, m, "7/23")
 	wheel(m, tea.MouseButtonWheelUp)
-	has(t, m, "6/19")
+	has(t, m, "6/23")
 }
 
 func TestTapWhileFilteringEndsTheFilter(t *testing.T) {

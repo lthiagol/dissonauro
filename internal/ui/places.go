@@ -37,9 +37,9 @@ type navigatr struct {
 	// search is set for the root's search: every action and every pane, in
 	// one ranked list (search.go).
 	search bool
-	// pick is set for the host picker: the same list, rows of hosts, and
-	// a pick runs an action on the host (hosts.go).
-	pick *hostPick
+	// pick is set for a picker (picker.go): the same list, rows to choose
+	// from, and a pick runs what its row says.
+	pick *picker
 }
 
 type serverSlot struct {
@@ -183,8 +183,8 @@ type navRow struct {
 	// err and server are a session heading's read error and its server's
 	// label: what says why the heading has no pane to jump to.
 	err, server string
-	// picked is the host a picker row runs its action on.
-	picked *places.Host
+	// run is what a picker row does when it is picked.
+	run func() tea.Cmd
 	// act is the layer item a search row runs.
 	act *layers.Item
 	// extra are the words the filter matches and nothing draws: a pane's
@@ -373,8 +373,8 @@ func (m *Model) navLines() []line {
 	for _, r := range m.navRows() {
 		ls = append(ls, line{text: m.navLine(r, cw), row: r.id})
 	}
-	if len(ls) == 0 && m.nav.pick != nil && len(m.nav.pick.hosts) == 0 {
-		ls = append(ls, line{text: dimStyle().Render(cut("no hosts", cw))})
+	if len(ls) == 0 && m.nav.pick != nil && len(m.nav.pick.rows) == 0 {
+		ls = append(ls, line{text: dimStyle().Render(cut(m.nav.pick.empty, cw))})
 	}
 	if len(ls) == 0 && m.filter != "" {
 		ls = append(ls, line{text: dimStyle().Render(cut("nothing matches", cw))})
@@ -572,8 +572,8 @@ func (m *Model) jumpSession(readErr, name, server string, p *actions.Place) tea.
 // server row folds or opens instead, it has no one place.
 func (m *Model) navEnter(r navRow) tea.Cmd {
 	n := m.nav
-	if r.picked != nil {
-		return m.pickHost(r.picked)
+	if r.run != nil {
+		return r.run()
 	}
 	if r.act != nil {
 		return m.runItem(*r.act)
