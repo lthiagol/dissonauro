@@ -55,9 +55,9 @@ func TestJumpRecordsTheMoveFromTheTarget(t *testing.T) {
 func TestJumpRemoteRecordsTheServerLabelAndEndpoint(t *testing.T) {
 	c, _, _ := remoteCtx(`{"clients":[{"client_id":"there","info":{"kind":"app","label":"ipad"},"connection_state":"connected"}]}`)
 	dir := withHistory(t, c)
-	Jump(Place{Server: "box", ServerLabel: "box", Session: "r1", Block: "c1"})(c, "")
+	Jump(Place{Server: "unix:///b.sock", ServerLabel: "box", Session: "r1", Block: "c1"})(c, "")
 	ps := lastPlaces(t, dir)
-	if len(ps) != 2 || ps[1].Server != "box" || ps[1].Endpoint != "box" || ps[1].Block != "c1" {
+	if len(ps) != 2 || ps[1].Server != "box" || ps[1].Endpoint != "unix:///b.sock" || ps[1].Block != "c1" {
 		t.Errorf("recorded %+v", ps)
 	}
 }

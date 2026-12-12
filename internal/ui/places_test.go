@@ -190,6 +190,17 @@ func TestFilterEnterJumpsWhileTyping(t *testing.T) {
 	}
 }
 
+// A host with no endpoint is one row that says so.
+func TestPlacesShowAHostWithNoEndpoint(t *testing.T) {
+	m, _ := placesModel(t, false)
+	m.Hosts = func() ([]places.Host, error) {
+		return []places.Host{{Label: "nowhere", NoEndpoint: true}}, nil
+	}
+	openPlaces(t, m)
+	has(t, m, "nowhere", "no endpoint")
+	lacks(t, m, "unreachable")
+}
+
 func TestServersArriveWithoutMovingTheCursor(t *testing.T) {
 	m, _ := placesModel(t, true)
 	held := run(m, press(m, "j"), func(msg tea.Msg) bool {

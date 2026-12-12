@@ -112,6 +112,18 @@ func TestReadMultiServerAndUnreachable(t *testing.T) {
 	}
 }
 
+// A host with no endpoint is not called: it is a server saying it has none.
+func TestReadNoEndpoint(t *testing.T) {
+	f := rex.NewFake()
+	s := Read(f, Host{Label: "nowhere", NoEndpoint: true}, "")
+	if !s.Unreachable || !s.NoEndpoint || s.Err != "no endpoint" || s.Label != "nowhere" {
+		t.Fatalf("got %+v", s)
+	}
+	if got := f.Methods(); len(got) != 0 {
+		t.Errorf("called a host with no endpoint: %v", got)
+	}
+}
+
 func TestReadTimesOut(t *testing.T) {
 	old := Timeout
 	Timeout = 50 * time.Millisecond

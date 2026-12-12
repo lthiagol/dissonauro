@@ -84,3 +84,9 @@ Rows marked "app action, not checked in a sandbox" name app actions taken from t
 - Save the same name again: the layout is replaced in place, the other layouts stay.
 - Break the file (a trailing comma), then `s` `l`: the message line names the file and the JSON error on one line, and the overlay stays open.
 - The same picker and save work from the iPad and iPhone (taps pick a layout row; the name prompt takes keys).
+
+## Hosts sync (u19)
+
+- Run `dissonauro hosts sync` on a server with two others in its list: each line reads `synced` or `already in sync`, and the same servers appear under `j` in the overlay on the Mac or iPad.
+- Press `s` then `h` in the overlay: the host picker lists the synced servers under their labels.
+- Press `j` in the overlay on the device: each other server shows its sessions, not `unreachable` (the overlay reaches each by its endpoint).

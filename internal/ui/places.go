@@ -229,7 +229,7 @@ func (m *Model) treeRows() []navRow {
 			rows = append(rows, navRow{id: sid, text: label, icon: icons.Prefix(icons.Server), hint: "loading…", dimmed: true})
 			continue
 		case slot.data.Unreachable:
-			rows = append(rows, navRow{id: sid, text: label, icon: icons.Prefix(icons.Server), hint: "unreachable", dimmed: true})
+			rows = append(rows, navRow{id: sid, text: label, icon: icons.Prefix(icons.Server), hint: downHint(slot.data), dimmed: true})
 			continue
 		}
 		var sub []navRow
@@ -326,6 +326,14 @@ func (m *Model) sessionRows(si int, slot serverSlot, ss places.Session, num, dep
 		}
 	}
 	return append([]navRow{head}, body...)
+}
+
+// downHint is the hint on the row of a server that has no tree: why it has none.
+func downHint(s places.Server) string {
+	if s.NoEndpoint {
+		return "no endpoint"
+	}
+	return "unreachable"
 }
 
 func slotPlace(slot serverSlot, ss places.Session, block string) *actions.Place {

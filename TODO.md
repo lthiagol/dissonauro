@@ -9,14 +9,15 @@ mean N lists to keep in step by hand.
 `dissonauro hosts sync` copies the hosts list of the machine it runs on to
 every server in that list:
 
-- Reach each host the way `update --all` does (`rex -S <label>`), one line of
-  outcome per host: synced / unreachable / failed: <message>.
+- Reach each host by its endpoint (`rex -S <endpoint>`, as `update --all` does
+  now), one line of outcome per host: synced / unreachable / failed: <message>.
 - On each host, set its `rex hosts` to the source list minus its own entry
   (a server never lists itself).
 - Run only when the user runs it: it writes the user's hosts lists. Tests use
   `DZ_HOSTS_FILE` and sandbox servers, never a real list.
-- Labels must resolve to the same server from every machine (Tailscale names
+- Endpoints must reach the same server from every machine (Tailscale names
   do).
+- Option: read the source with rex hosts list (the merged home list), as places does.
 
 Chosen over a "home server" that every overlay asks for the list: no single
 point of failure and no extra network hop when the overlay opens. The cost is

@@ -57,7 +57,7 @@ func remoteCtx(remoteClients string) (*Ctx, *rex.Fake, *rex.Fake) {
 	c, f := jumpCtx()
 	h := rex.NewFake()
 	h.Responses["client.list"] = remoteClients
-	f.Servers = map[string]*rex.Fake{"box": h}
+	f.Servers = map[string]*rex.Fake{"unix:///b.sock": h}
 	return c, f, h
 }
 
@@ -65,7 +65,7 @@ func TestJumpRemote(t *testing.T) {
 	c, f, h := remoteCtx(`{"clients":[{"client_id":"other","info":{"kind":"app","label":"mac"},"connection_state":"connected"},
 		{"client_id":"old","info":{"kind":"app","label":"ipad"},"connection_state":"disconnected"},
 		{"client_id":"there","info":{"kind":"app","label":"ipad"},"connection_state":"connected"}]}`)
-	checkOutcome(t, Jump(Place{Server: "box", ServerLabel: "box", Session: "r1", Block: "c1"})(c, ""), CloseOnly, "")
+	checkOutcome(t, Jump(Place{Server: "unix:///b.sock", ServerLabel: "box", Session: "r1", Block: "c1"})(c, ""), CloseOnly, "")
 	focusedOn(t, h, "r1", "c1")
 	if len(h.Dos) != 1 || h.Dos[0].Client != "there" || h.Dos[0].Args["session_id"] != "r1" {
 		t.Errorf("remote dos %+v", h.Dos)
@@ -77,7 +77,7 @@ func TestJumpRemote(t *testing.T) {
 
 func TestJumpRemoteNotConnected(t *testing.T) {
 	c, _, h := remoteCtx(`{"clients":[{"client_id":"other","info":{"kind":"app","label":"mac"},"connection_state":"connected"}]}`)
-	o := Jump(Place{Server: "box", ServerLabel: "box", Session: "r1", Block: "c1"})(c, "")
+	o := Jump(Place{Server: "unix:///b.sock", ServerLabel: "box", Session: "r1", Block: "c1"})(c, "")
 	if o.Next != Stay || o.Err == nil || o.Err.Error() != "ipad is not connected to box: connect it in the app" {
 		t.Fatalf("got %+v", o)
 	}
@@ -91,7 +91,7 @@ func TestJumpRemoteNotConnected(t *testing.T) {
 func TestJumpRemoteNoLabel(t *testing.T) {
 	c, f, _ := remoteCtx(`{"clients":[{"client_id":"x","info":{"kind":"app"},"connection_state":"connected"}]}`)
 	f.Responses["session.list_clients"] = `{"clients":[{"client_id":"app1","info":{"kind":"app"}}]}`
-	o := Jump(Place{Server: "box", ServerLabel: "box", Session: "r1", Block: "c1"})(c, "")
+	o := Jump(Place{Server: "unix:///b.sock", ServerLabel: "box", Session: "r1", Block: "c1"})(c, "")
 	if o.Err == nil || !strings.HasPrefix(o.Err.Error(), "this app is not connected to box") {
 		t.Fatalf("got %+v", o)
 	}

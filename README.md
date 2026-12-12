@@ -38,6 +38,14 @@ dissonauro update --check    # only says whether a newer release exists
 A `dev` build (from the checkout) is not updated unless `--force`. From the
 checkout, `make install-bin` builds and installs the binary instead.
 
+`dissonauro hosts sync` copies this server's stored hosts list (`hosts.list`)
+to every server in it, so each lists the others; run it after adding a server.
+It adds and updates entries and keeps extra ones unless `--prune` is given. It
+prints one line per host (`synced (+1 ~0 -0)`, `already in sync`,
+`unreachable`, `failed: …`); `--dry-run` shows what would change and writes
+nothing. It writes other servers' lists, so it runs only when you run it
+(`docs/distribution.md`).
+
 `install` writes `dissonauro/*.lua` and a `version.lua` into Rex's config dir
 (`--config-dir DIR` to choose another), adds
 `require("dissonauro").setup({}) -- dissonauro` to `init.lua` unless a line

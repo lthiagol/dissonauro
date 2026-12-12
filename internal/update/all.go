@@ -20,9 +20,13 @@ import (
 // InstallLine is the one-liner that bootstraps a server without dissonauro.
 const InstallLine = "curl -fsSL " + BaseURL + "/latest/download/install.sh | sh"
 
-// Host is one server `update --all` visits. Server is the -S value; empty
-// means this machine's own server.
-type Host struct{ Label, Server string }
+// Host is one server `update --all` visits. Server is the -S value, the
+// host's endpoint; empty means this machine's own server. NoEndpoint marks a
+// listed host with no endpoint to reach it by: it is reported, not visited.
+type Host struct {
+	Label, Server string
+	NoEndpoint    bool
+}
 
 // RexFunc runs the rex CLI with args. It returns stdout even when rex fails
 // (wait --json prints the child's exit there), and the error as one line.
@@ -86,6 +90,10 @@ func All(o AllOptions) error {
 		}()
 	}
 	for _, h := range hosts {
+		if h.NoEndpoint {
+			fmt.Fprintf(o.Out, "%s: no endpoint\n", h.Label)
+			continue
+		}
 		fmt.Fprintf(o.Out, "%s: %s\n", h.Label, UpdateHost(o, h))
 	}
 	return nil
@@ -143,17 +151,19 @@ func HostsFromFile(path string) ([]Host, error) {
 	return hosts, nil
 }
 
-// Hosts is every host `rex hosts list` has (it only reads the list).
+// Hosts is every host `rex hosts list` has (it only reads the list). A host
+// is reached by its endpoint (Reach), not its label: a label is looked up in
+// the hosts list and, when it is not there, resolved by DNS.
 func Hosts(run RexFunc) ([]Host, error) {
 	out, err := run("hosts", "list", "--json")
 	if err != nil {
 		return nil, fmt.Errorf("cannot list the hosts: %v", err)
 	}
-	// "home" is this machine's own server, which All adds as "local";
-	// entries are reached by their label with -S.
+	// "home" is this machine's own server, which All adds as "local".
 	var list struct {
 		Hosts []struct {
-			Label string `json:"label"`
+			Label     string   `json:"label"`
+			Endpoints []string `json:"endpoints"`
 		} `json:"hosts"`
 	}
 	if err := json.Unmarshal(out, &list); err != nil {
@@ -161,11 +171,25 @@ func Hosts(run RexFunc) ([]Host, error) {
 	}
 	var hosts []Host
 	for _, h := range list.Hosts {
-		if h.Label != "" {
-			hosts = append(hosts, Host{Label: h.Label, Server: h.Label})
+		if h.Label == "" {
+			continue
+		}
+		if r := Reach(h.Endpoints); r != "" {
+			hosts = append(hosts, Host{Label: h.Label, Server: r})
+		} else {
+			hosts = append(hosts, Host{Label: h.Label, NoEndpoint: true})
 		}
 	}
 	return hosts, nil
+}
+
+// Reach is the -S value that reaches a host with these endpoints: the first
+// one, since rex takes one address per -S. "" when there is none.
+func Reach(endpoints []string) string {
+	if len(endpoints) == 0 {
+		return ""
+	}
+	return endpoints[0]
 }
 
 // UpdateHost runs `dissonauro update` on h in a session of its own, which no
@@ -201,7 +225,7 @@ func UpdateHost(o AllOptions, h Host) string {
 	}
 	o.cleanup.creating()
 	out, err := x(append(argv, o.Args...)...)
-	if err != nil && unreachable(err.Error()) {
+	if err != nil && Unreachable(err.Error()) {
 		o.cleanup.created(nil)
 		return "unreachable"
 	}
@@ -285,8 +309,8 @@ func Classify(exit int, screen string) string {
 	return last
 }
 
-// unreachable tells a server that does not answer from other rex errors.
-func unreachable(msg string) bool {
+// Unreachable tells a server that does not answer from other rex errors.
+func Unreachable(msg string) bool {
 	for _, s := range []string{"could not be reached", "unreachable", "no Rex server is running"} {
 		if strings.Contains(msg, s) {
 			return true

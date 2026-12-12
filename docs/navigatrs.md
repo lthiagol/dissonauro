@@ -10,10 +10,12 @@ runs on.
 The overlay runs on the server that holds the target. It reads:
 
 - **Servers.** This server (no `-S`), then each host in this server's
-  `rex hosts list --json` (read only), reached with `rex -S <label>`.
-  `DZ_HOSTS_FILE` (`label endpoint` lines, `-S <endpoint>`) replaces that
-  list, as for `update --all`; reuse that code. Tests use it: the hosts list is
-  the user's own and is never written.
+  `rex hosts list --json` (read only), reached with `rex -S <endpoint>`: its
+  first endpoint, never its label (a label is looked up in the list and then
+  resolved by DNS). A host with no endpoint is shown as `no endpoint` and not
+  called. `DZ_HOSTS_FILE` (`label endpoint` lines, `-S <endpoint>`) replaces
+  that list, as for `update --all`; reuse that code. Tests use it: the hosts
+  list is the user's own and is never written.
 - **Per server:** `session.list` → for each session `session.view` (windows,
   their labels and order, layers, blocks, `active_window_id`,
   `focused_block_id`) → for each block in it, two `block.method` calls:

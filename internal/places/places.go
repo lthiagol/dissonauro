@@ -22,17 +22,20 @@ const OverlayLabel = "dz:overlay"
 // Parallel is how many calls run at once on one server.
 const Parallel = 8
 
-// Host is a server to read: Server is the -S value, empty for this one.
+// Host is a server to read: Server is the -S value (its endpoint), empty for
+// this one.
 type Host = update.Host
 
 // LocalLabel names this server when there is more than one.
 const LocalLabel = "local"
 
 // Server is one server's tree. Unreachable is set when session.list did not
-// answer; Err then says why.
+// answer; Err then says why. NoEndpoint is set for a host with no endpoint to
+// reach it by: it is unreachable too, and never called.
 type Server struct {
 	Label, Endpoint string
 	Unreachable     bool
+	NoEndpoint      bool
 	Err             string
 	Sessions        []Session
 }
@@ -92,6 +95,10 @@ func Hosts(hostsFile string, run update.RexFunc) ([]Host, error) {
 // leaves that field empty.
 func Read(c rex.Client, h Host, self string) Server {
 	s := Server{Label: h.Label, Endpoint: h.Server}
+	if h.NoEndpoint {
+		s.Unreachable, s.NoEndpoint, s.Err = true, true, "no endpoint"
+		return s
+	}
 	var list struct {
 		Sessions []struct {
 			SessionID string `json:"session_id"`

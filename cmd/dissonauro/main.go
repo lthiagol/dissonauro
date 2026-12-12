@@ -14,6 +14,7 @@ import (
 
 	"github.com/lthiagol/dissonauro/internal/actions"
 	"github.com/lthiagol/dissonauro/internal/history"
+	"github.com/lthiagol/dissonauro/internal/hostsync"
 	"github.com/lthiagol/dissonauro/internal/icons"
 	"github.com/lthiagol/dissonauro/internal/keys"
 	"github.com/lthiagol/dissonauro/internal/layers"
@@ -35,6 +36,7 @@ const usage = `usage: dissonauro overlay --target BLOCK [--launcher-version V] [
        dissonauro uninstall [--config-dir DIR] [--no-reload]
        dissonauro update [--check] [--force] [--config-dir DIR] [--no-reload]
        dissonauro update --all [--check] [--force] [--hosts-file FILE]
+       dissonauro hosts sync [--dry-run] [--prune] [--hosts-file FILE]
        dissonauro version`
 
 func main() {
@@ -53,6 +55,8 @@ func main() {
 		os.Exit(runSetup("uninstall", setup.Uninstall, os.Args[2:]))
 	case "update":
 		os.Exit(runUpdate(os.Args[2:]))
+	case "hosts":
+		os.Exit(runHosts(os.Args[2:]))
 	default:
 		fmt.Fprintf(os.Stderr, "dissonauro: unknown subcommand %q\n%s\n", os.Args[1], usage)
 		os.Exit(2)
@@ -218,6 +222,33 @@ func runUpdate(args []string) int {
 	}
 	if err := update.Run(o); err != nil {
 		fmt.Fprintln(os.Stderr, "dissonauro update:", err)
+		return 1
+	}
+	return 0
+}
+
+// runHosts runs `dissonauro hosts sync`, which copies this server's hosts list
+// to every server in it, one line each. DZ_HOSTS_FILE replaces the list, as it
+// does for update --all; only tests set it.
+func runHosts(args []string) int {
+	if len(args) == 0 || args[0] != "sync" {
+		fmt.Fprintln(os.Stderr, usage)
+		return 2
+	}
+	fs := flag.NewFlagSet("hosts sync", flag.ContinueOnError)
+	dryRun := fs.Bool("dry-run", false, "print what would change; write nothing")
+	prune := fs.Bool("prune", false, "also remove the hosts a host has that this server's list does not name")
+	hostsFile := fs.String("hosts-file", os.Getenv("DZ_HOSTS_FILE"), `"label endpoint" lines instead of rex hosts list`)
+	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	// This server is read, never started: a stopped one is an error, as
+	// update --all reads it.
+	local := rex.NewCLI("")
+	local.NoAutostart = true
+	o := hostsync.Options{Local: local, LocalServer: os.Getenv("REX_SERVER"), HostsFile: *hostsFile, DryRun: *dryRun, Prune: *prune, Out: os.Stdout}
+	if err := hostsync.Sync(o); err != nil {
+		fmt.Fprintln(os.Stderr, "dissonauro hosts sync:", err)
 		return 1
 	}
 	return 0

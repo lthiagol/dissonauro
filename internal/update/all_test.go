@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -84,24 +85,24 @@ func (f *fakeRex) run(args ...string) ([]byte, error) {
 
 func TestAll(t *testing.T) {
 	f := &fakeRex{
-		hosts: `{"home":{"label":"","this_machine":true},"hosts":[{"label":"bee","endpoints":["tcp://b"]},{"label":"dead"},{"label":"cee","endpoint":"tcp://c"}],"warnings":[]}`,
-		down:  map[string]bool{"dead": true},
-		exit:  map[string]string{"unix:///sb/l.sock": `{"exit_code":0}`, "bee": `{"exit_code":0}`, "cee": `{"exit_code":127}`},
-		scr:   map[string]string{"unix:///sb/l.sock": "updated v1 → v2\n", "bee": "already at v2\n"},
+		hosts: `{"home":{"label":"","this_machine":true},"hosts":[{"label":"bee","endpoints":["tcp://b"]},{"label":"dead","endpoints":["tcp://dead"]},{"label":"cee","endpoints":["tcp://c"]},{"label":"nowhere","endpoints":[]}],"warnings":[]}`,
+		down:  map[string]bool{"tcp://dead": true},
+		exit:  map[string]string{"unix:///sb/l.sock": `{"exit_code":0}`, "tcp://b": `{"exit_code":0}`, "tcp://c": `{"exit_code":127}`},
+		scr:   map[string]string{"unix:///sb/l.sock": "updated v1 → v2\n", "tcp://b": "already at v2\n"},
 	}
 	var out bytes.Buffer
 	err := All(AllOptions{Rex: f.run, Args: []string{"--check"}, Env: []string{"DZ_BASE_URL=http://x"}, Out: &out, Local: "unix:///sb/l.sock", Label: "dz-t"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "local: updated to v2\nbee: already v2\ndead: unreachable\ncee: not installed: run " + InstallLine + " there\n"
+	want := "local: updated to v2\nbee: already v2\ndead: unreachable\ncee: not installed: run " + InstallLine + " there\nnowhere: no endpoint\n"
 	if out.String() != want {
 		t.Errorf("output:\n%s\nwant:\n%s", out.String(), want)
 	}
 	joined := strings.Join(f.calls, "\n")
 	for _, s := range []string{
 		"--autostart=false -S unix:///sb/l.sock new dz-t --keep-open --json --env DZ_BASE_URL=http://x -- dissonauro update --check",
-		"--autostart=false -S bee kill dz-t",
+		"--autostart=false -S tcp://b kill dz-t",
 		"--autostart=false -S unix:///sb/l.sock kill dz-t",
 		"hosts list --json",
 	} {
@@ -109,8 +110,24 @@ func TestAll(t *testing.T) {
 			t.Errorf("no call %q in:\n%s", s, joined)
 		}
 	}
-	if strings.Contains(joined, "-S dead kill") {
+	if strings.Contains(joined, "-S tcp://dead kill") || strings.Contains(joined, "-S nowhere") {
 		t.Errorf("killed a session on an unreachable host:\n%s", joined)
+	}
+}
+
+// A host is reached by its first endpoint, and one with none is listed as
+// having no endpoint, so update --all does not visit it.
+func TestHostsReachByEndpoint(t *testing.T) {
+	run := func(...string) ([]byte, error) {
+		return []byte(`{"hosts":[{"label":"bee","endpoints":["unix:///sb/x.sock","unix:///sb/bee.sock"]},{"label":"nowhere","endpoints":null}]}`), nil
+	}
+	hosts, err := Hosts(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Host{{Label: "bee", Server: "unix:///sb/x.sock"}, {Label: "nowhere", NoEndpoint: true}}
+	if !reflect.DeepEqual(hosts, want) {
+		t.Errorf("hosts = %+v, want %+v", hosts, want)
 	}
 }
 
@@ -202,7 +219,7 @@ func TestHosts(t *testing.T) {
 		if err != nil || len(h) != want {
 			t.Errorf("%s: hosts %v, err %v", in, h, err)
 		}
-		if want == 1 && h[0] != (Host{Label: "bee", Server: "bee"}) {
+		if want == 1 && h[0] != (Host{Label: "bee", Server: "tcp://b:1"}) {
 			t.Errorf("host %v", h[0])
 		}
 	}

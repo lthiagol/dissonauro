@@ -86,6 +86,23 @@ func TestAtTargetsServerAndSession(t *testing.T) {
 	}
 }
 
+func TestNoAutostartArgv(t *testing.T) {
+	bin := fakeRex(t, `printf '%s|' "$@"`)
+	out, _ := (&CLI{Bin: bin, NoAutostart: true}).Call("server.status", nil)
+	if string(out) != "--autostart=false|api|call|server.status|" {
+		t.Fatalf("got %s", out)
+	}
+	out, _ = (&CLI{Bin: bin, Server: "box", NoAutostart: true}).Call("hosts.list", nil)
+	if string(out) != "--autostart=false|-S|box|api|call|hosts.list|" {
+		t.Fatalf("with server: got %s", out)
+	}
+	// At keeps the default: a call on another server may start that one.
+	out, _ = (&CLI{Bin: bin, NoAutostart: true}).At("box", "").Call("hosts.list", nil)
+	if string(out) != "-S|box|api|call|hosts.list|" {
+		t.Fatalf("At: got %s", out)
+	}
+}
+
 func TestAtTimesOut(t *testing.T) {
 	c := (&CLI{Bin: fakeRex(t, `exec sleep 10`)}).At("box", "").(*CLI)
 	c.Timeout = 100 * time.Millisecond

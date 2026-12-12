@@ -9,8 +9,9 @@
 # agents navigatr lists a pane that reported a status, a ctrl+a pressed in
 # the overlay reaches the pane beside the shell, and a ctrl+a the
 # client takes before the overlay does (the leader run from the overlay) does
-# too, and a session starts from a layout of the layouts file and is saved as
-# one.
+# too, a session starts from a layout of the layouts file and is saved as
+# one, and hosts sync copies the hosts list to two other servers, from a hosts
+# file and from this server's own list (which names itself).
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -25,8 +26,11 @@ case "$REX_SERVER" in "unix://$dir/"*.sock) ;; *) echo "guard: REX_SERVER is not
 # The second server, the navigatr's other host.
 sockb="$dir/b.sock"
 XB=(-S "unix://$sockb")
-pid= pidb=
-cleanup() { [ -n "$pid" ] && kill "$pid" 2>/dev/null; [ -n "$pidb" ] && kill "$pidb" 2>/dev/null; wait 2>/dev/null; rm -rf "$dir"; }
+# The third one, for hosts sync.
+sockc="$dir/c.sock"
+XC=(-S "unix://$sockc")
+pid= pidb= pidc=
+cleanup() { [ -n "$pid" ] && kill "$pid" 2>/dev/null; [ -n "$pidb" ] && kill "$pidb" 2>/dev/null; [ -n "$pidc" ] && kill "$pidc" 2>/dev/null; wait 2>/dev/null; rm -rf "$dir"; }
 trap cleanup EXIT
 
 # The overlay block runs through the login shell, whose /etc/profile resets
@@ -41,8 +45,9 @@ rex.bind("cmd+d", "pane.split", { direction = "right" })
 require("dissonauro").setup({ icons = "plain", overlay_test = { program = "$dir/bin/dissonauro", env = { REX_SERVER = "unix://$sock", DZ_HOSTS_FILE = "$dir/hosts", DZ_STATE_DIR = "$dir/last", DZ_LAYOUTS = "$dir/layouts.json" } } }) -- dissonauro
 EOF
 echo "box unix://$sockb" > "$dir/hosts"
-mkdir "$dir/state" "$dir/bin" "$dir/stateb"
+mkdir "$dir/state" "$dir/bin" "$dir/stateb" "$dir/statec"
 : > "$dir/b.lua"
+: > "$dir/c.lua"
 (cd "$root" && go build -ldflags "-X main.version=v0.0.0-test" -o "$dir/bin/dissonauro" ./cmd/dissonauro)
 "$dir/bin/dissonauro" install --config-dir "$dir" --no-reload >/dev/null
 
@@ -65,7 +70,10 @@ pid=$!
 rex server run --listen "unix://$sockb" --state-dir "$dir/stateb" --restore=false \
   --no-fs --config "$dir/b.lua" > "$dir/serverb.log" 2>&1 &
 pidb=$!
-for _ in $(seq 50); do [ -S "$sock" ] && [ -S "$sockb" ] && break; sleep 0.1; done
+rex server run --listen "unix://$sockc" --state-dir "$dir/statec" --restore=false \
+  --no-fs --config "$dir/c.lua" > "$dir/serverc.log" 2>&1 &
+pidc=$!
+for _ in $(seq 50); do [ -S "$sock" ] && [ -S "$sockb" ] && [ -S "$sockc" ] && break; sleep 0.1; done
 
 echo "config"
 km=$(rex "${X[@]}" keymap --json)
@@ -519,5 +527,57 @@ check "the saved layout has this session's tabs" \
 check "the other layout is kept" "$(jq -r '.layouts | map(.name) | join(",")' "$dir/layouts.json")" "two-tabs,saved"
 rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null
 wait_for 5 overlays 0 || bad "the overlay is still open: $(overlays) left"
+
+echo "hosts sync: this server's hosts list copied to B and C"
+# The source is a hosts file naming B and C by their sockets: a label would be
+# resolved by DNS, and a real machine could have that name.
+cat > "$dir/sync-hosts" <<EOF
+box unix://$sockb
+c unix://$sockc
+EOF
+# B starts with a stale host: a sync keeps it, and only --prune removes it.
+rex "${XB[@]}" api call hosts.put "{\"host\":{\"label\":\"stale\",\"endpoints\":[\"unix://$dir/gone.sock\"]}}" >/dev/null
+hosts_of() { rex "$@" api call hosts.list | jq -r '[.hosts[]?.label] | sort | join(",")'; }
+check "a dry run names what would change" \
+  "$("$dir/bin/dissonauro" hosts sync --dry-run --hosts-file "$dir/sync-hosts" | paste -sd'|' -)" \
+  "box: would sync (+1 ~0 -0)|  + c unix://$sockc|c: would sync (+1 ~0 -0)|  + box unix://$sockb"
+check "a dry run with --prune names the stale host too" \
+  "$("$dir/bin/dissonauro" hosts sync --dry-run --prune --hosts-file "$dir/sync-hosts" | paste -sd'|' -)" \
+  "box: would sync (+1 ~0 -1)|  + c unix://$sockc|  - stale unix://$dir/gone.sock|c: would sync (+1 ~0 -0)|  + box unix://$sockb"
+check "a dry run writes nothing" "$(hosts_of "${XB[@]}")" "stale"
+check "a sync prints one line per host" \
+  "$("$dir/bin/dissonauro" hosts sync --hosts-file "$dir/sync-hosts" | paste -sd'|' -)" \
+  "box: synced (+1 ~0 -0)|c: synced (+1 ~0 -0)"
+check "B lists C and keeps the stale host" "$(hosts_of "${XB[@]}")" "c,stale"
+check "C lists B" "$(hosts_of "${XC[@]}")" "box"
+check "B's entry for C reaches C" \
+  "$(rex "${XB[@]}" api call hosts.list | jq -r '.hosts[] | select(.label == "c") | .endpoints[0]')" "unix://$sockc"
+check "a sync with --prune removes the stale host" \
+  "$("$dir/bin/dissonauro" hosts sync --prune --hosts-file "$dir/sync-hosts" | paste -sd'|' -)" \
+  "box: synced (+0 ~0 -1)|c: already in sync"
+check "B lists only C after the prune" "$(hosts_of "${XB[@]}")" "c"
+check "a second sync is already in sync" \
+  "$("$dir/bin/dissonauro" hosts sync --hosts-file "$dir/sync-hosts" | paste -sd'|' -)" \
+  "box: already in sync|c: already in sync"
+
+echo "hosts sync from this server's own list: it names itself and is never written"
+# This server's list (A, REX_SERVER) names B and C, and itself by its host_id.
+# No hosts file: the source is A's hosts.list, as on a real server.
+hostid=$(rex "${X[@]}" api call server.status | jq -r .host_id)
+rex "${X[@]}" api call hosts.put "{\"host\":{\"label\":\"box\",\"endpoints\":[\"unix://$sockb\"]}}" >/dev/null
+rex "${X[@]}" api call hosts.put "{\"host\":{\"label\":\"c\",\"endpoints\":[\"unix://$sockc\"]}}" >/dev/null
+rex "${X[@]}" api call hosts.put "{\"host\":{\"label\":\"self\",\"endpoints\":[\"unix://$sock\"],\"host_id\":\"$hostid\"}}" >/dev/null
+check "a sync from this server's list names itself and syncs the others" \
+  "$("$dir/bin/dissonauro" hosts sync | paste -sd'|' -)" \
+  "box: synced (+1 ~0 -0)|c: synced (+1 ~0 -0)|self: this server"
+check "this server keeps its own list" "$(hosts_of "${X[@]}")" "box,c,self"
+check "B lists this server and C" "$(hosts_of "${XB[@]}")" "c,self"
+check "C lists this server and B" "$(hosts_of "${XC[@]}")" "box,self"
+check "B's entry for this server reaches it" \
+  "$(rex -S "$(rex "${XB[@]}" api call hosts.list | jq -r '.hosts[] | select(.label == "self") | .endpoints[0]')" api call server.status | jq -r .host_id)" \
+  "$hostid"
+check "a second sync from this server's list is already in sync" \
+  "$("$dir/bin/dissonauro" hosts sync | paste -sd'|' -)" \
+  "box: already in sync|c: already in sync|self: this server"
 
 exit $fail

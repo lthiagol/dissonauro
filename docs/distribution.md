@@ -71,11 +71,12 @@ leaves the float open with the error and waits for a key.
 
 `dissonauro update --all`: for the local server (the one `REX_SERVER` names
 when it is set, else this machine's default server, counted once) and each host
-in `rex hosts list --json` (read only; entries are reached by their label with
-`-S`), run `dissonauro update` there and print one line per host: updated to V
-/ already V / not installed (bootstrap with install.sh) / unreachable / failed:
-<message>. Hosts are visited in turn and are independent: one failing does not
-stop the others.
+in `rex hosts list --json` (read only), run `dissonauro update` there and print
+one line per host: updated to V / already V / not installed (bootstrap with
+install.sh) / unreachable / failed: <message>. A host is reached by its first
+endpoint (`-S <endpoint>`), not its label; a host with no endpoint prints
+`no endpoint` and is not visited. Hosts are visited in turn and are
+independent: one failing does not stop the others.
 
 On each host it runs `rex -S <host> new <label> --keep-open --json -- dissonauro
 update`, a throwaway session no client shows, then `wait --json` on its block
@@ -90,3 +91,49 @@ to the host's line (`; could not close session <label>: <error>`).
 `DZ_NO_RELOAD=1`; `--config-dir` is refused with `--all`. `--hosts-file FILE`
 (or `DZ_HOSTS_FILE`) replaces `rex hosts list` with `label endpoint` lines;
 tests use it, because the hosts list is the user's own.
+
+## Syncing the hosts lists
+
+`dissonauro hosts sync [--dry-run] [--prune] [--hosts-file FILE]` copies
+this server's `rex hosts` list to each host in it, so every server lists the
+others. Run it after adding a server (TODO.md has the reasons).
+
+- The source is this server's stored list, its `hosts.list`. That is not the
+  list `rex hosts list` shows, which places (`j`, `a`) and `update --all` read:
+  that one is the home's hosts plus this machine's own. The two are the same
+  when the home is this machine. When the home is another server, this
+  server's stored list may hold only some of the hosts or none, so the sync
+  copies only those and never sees the home's (TODO.md has the option to read
+  the merged list). `--hosts-file FILE` (or `DZ_HOSTS_FILE`) replaces the
+  source with `label endpoint` lines, as for `update --all`; tests use it.
+- Its local calls (`hosts.list`, `server.status`) run with `--autostart=false`,
+  as `update --all` runs them: a stopped server is not started. If this
+  server's status cannot be read, the sync fails before it writes anything.
+- A host is reached by its first endpoint, `rex -S <endpoint>`, as `update
+  --all` reaches it (the endpoint in a hosts file). A host with no endpoint
+  prints `no endpoint` and is not synced. Its list is set to the source minus
+  its own entry: an entry names the host when its label (ignoring case) or an
+  endpoint matches. A server never lists itself.
+- This server is never written. Its own entry in the source is found by its
+  `host_id` (the one its `server.status` reports; an entry keeps the `host_id`
+  it was added with), or by the endpoint `REX_SERVER` names; a reached host
+  that reports this server's `host_id` counts too. It prints `this server` and
+  stays in the others' lists, so a second run finds it there too.
+- Hosts are compared by label (ignoring case). A missing one is added (`hosts.put`
+  without an id, so the host makes one). One with other endpoints is changed
+  (`hosts.put` with the host's id, its other fields kept). A host the source
+  does not name is kept, unless `--prune` is given: then it is removed
+  (`hosts.remove` by id, before the puts). `--prune` is the only way a sync
+  removes a host.
+- One line per host: `synced (+added ~changed -removed)`, `already in sync`,
+  `this server`, `no endpoint`, `unreachable` (no answer, or no Rex server
+  there) or `failed: <message>`. A failure stops that host only; the others
+  still run.
+- `--dry-run` reads every host and prints each change under its line (`+` add,
+  `~` change, and `-` remove with `--prune`), writing nothing.
+- It writes other servers' lists, so it runs only when the user runs it.
+  Endpoints must reach the same server from every machine (Tailscale names do);
+  labels are for display.
+- Tests: `internal/hostsync` uses fake clients. `scripts/sandbox-test.sh` runs
+  three sandbox servers and a hosts file that names two of them by socket: a
+  label could be a real machine's name, so tests never reach one by label.

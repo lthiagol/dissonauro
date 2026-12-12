@@ -46,7 +46,7 @@ func (m *Model) agentRows() []navRow {
 			rest = append(rest, navRow{id: fmt.Sprint(si), text: label, hint: "loading…", dimmed: true})
 			continue
 		case slot.data.Unreachable:
-			rest = append(rest, navRow{id: fmt.Sprint(si), text: label, hint: "unreachable", dimmed: true})
+			rest = append(rest, navRow{id: fmt.Sprint(si), text: label, hint: downHint(slot.data), dimmed: true})
 			continue
 		}
 		for _, ss := range slot.data.Sessions {

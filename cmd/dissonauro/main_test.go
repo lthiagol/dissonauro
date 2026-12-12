@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -106,6 +107,47 @@ func TestLastPlaceDirUnwritableShowsANoteAndTurnsHistoryOff(t *testing.T) {
 	}
 	if !strings.HasPrefix(note, "could not save the last place") {
 		t.Errorf("note %q", note)
+	}
+}
+
+// The sync's calls on this server never start one: a stopped server is an
+// error, as update --all reads it. Calls on the other hosts keep rex's default.
+func TestHostsSyncLocalCallsDoNotAutostart(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "argv")
+	// A stand-in rex on PATH: it logs its arguments, one call per line, and
+	// answers the calls the sync makes. It never runs the real rex.
+	script := "#!/bin/sh\n" +
+		"printf '%s|' \"$@\" >> '" + log + "'\necho >> '" + log + "'\n" +
+		"case \"$*\" in\n" +
+		"*server.status*) echo '{\"host_id\":\"local-id\"}' ;;\n" +
+		"*hosts.list*) echo '{\"hosts\":[]}' ;;\n" +
+		"*) echo '{}' ;;\n" +
+		"esac\n"
+	if err := os.WriteFile(filepath.Join(dir, "rex"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hosts := filepath.Join(dir, "hosts")
+	if err := os.WriteFile(hosts, []byte("box unix://b\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("REX_SERVER", "")
+	if code := runHosts([]string{"sync", "--hosts-file", hosts}); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	raw, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	if lines[0] != "--autostart=false|api|call|server.status|" {
+		t.Errorf("first call %q, want this server's status without autostart", lines[0])
+	}
+	for _, l := range lines {
+		if !strings.HasPrefix(l, "-S|") && !strings.HasPrefix(l, "--autostart=false|") {
+			t.Errorf("local call %q starts a server", l)
+		}
 	}
 }
 

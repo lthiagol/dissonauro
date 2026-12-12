@@ -41,6 +41,10 @@ type CLI struct {
 	Server string
 	// Timeout, when set, kills a call that takes longer.
 	Timeout time.Duration
+	// NoAutostart runs every call with --autostart=false, so a call never
+	// starts a server: a stopped one is an error. At does not carry it, so
+	// calls on other servers keep rex's default.
+	NoAutostart bool
 }
 
 // NewCLI returns a CLI selecting the session that holds block.
@@ -99,6 +103,9 @@ func KeyValues(args map[string]string) []string {
 func (c *CLI) run(argv []string) ([]byte, error) {
 	if c.Server != "" {
 		argv = append([]string{"-S", c.Server}, argv...)
+	}
+	if c.NoAutostart {
+		argv = append([]string{"--autostart=false"}, argv...)
 	}
 	ctx := context.Background()
 	if c.Timeout > 0 {
