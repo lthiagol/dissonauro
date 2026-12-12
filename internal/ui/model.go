@@ -54,6 +54,10 @@ type Model struct {
 	offset    int
 	prompt    *prompt
 	msg       string
+	// info is a note from the last action that succeeded and kept the overlay
+	// open ("config reloaded"); an error on msg takes its place. Any key or tap
+	// clears it.
+	info string
 	// noRefocus is set when focusing the target failed once, so the next
 	// close does not get stuck on the same failure.
 	noRefocus bool
@@ -98,8 +102,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		m.clampOffset()
 	case tea.KeyMsg:
+		m.info = ""
 		return m, m.key(msg.String(), msg)
 	case tea.MouseMsg:
+		m.info = ""
 		return m, m.mouse(msg)
 	case serverMsg, hostsMsg:
 		return m, m.arrived(msg)
@@ -209,12 +215,15 @@ func (m *Model) escape() tea.Cmd {
 func (m *Model) onRoot() bool { return m.layer == nil && m.nav == nil && !m.help }
 
 // back returns to the root, which is read again (managr's rule: the root
-// shows where the focus is now).
+// shows where the focus is now). The host picker goes back to its layer.
 func (m *Model) back() {
 	if m.onRoot() {
 		return
 	}
-	m.layer, m.nav, m.help = nil, nil, false
+	if m.nav == nil || m.nav.pick == nil {
+		m.layer = nil
+	}
+	m.nav, m.help = nil, false
 	m.setFilter("")
 	m.msg = ""
 	m.reread()
@@ -298,6 +307,9 @@ func (m *Model) press(k string) tea.Cmd {
 	for _, it := range m.layer.Items {
 		if it.Key != k {
 			continue
+		}
+		if it.Ask == layers.AskHost {
+			return m.openPicker(it)
 		}
 		if it.Ask != layers.AskNothing {
 			m.prompt = &prompt{item: it, value: []rune(m.current(it.Current))}
@@ -401,6 +413,7 @@ func (m *Model) outcome(o actions.Outcome) tea.Cmd {
 		return tea.Quit
 	}
 	m.msg = ""
+	m.info = o.Info
 	m.reread()
 	return nil
 }

@@ -23,8 +23,9 @@ type Palette struct {
 	// Heading is a section's title, Text the plain words, Dim the hints and
 	// the footer, Border the frame.
 	Heading, Text, Dim, Border string
-	// Error is the message line.
-	Error string
+	// Error is the message line; Info the note an action leaves on it when it
+	// succeeds and the overlay stays.
+	Error, Info string
 	// Base is the background of the whole float; "" paints none.
 	Base string
 	// The agent states, as icons.Urgency names them.
@@ -41,6 +42,7 @@ var Macchiato = Palette{
 	Dim:        "#6e738d", // overlay0
 	Border:     "#5b6078", // surface2
 	Error:      "#ed8796", // red
+	Info:       "#a6da95", // green
 	Base:       "#24273a", // base
 	Blocked:    "#ed8796", // red
 	StateError: "#ee99a0", // maroon
@@ -57,6 +59,7 @@ var Terminal = Palette{
 	Dim:    "8",
 	Border: "8",
 	Error:  "1",
+	Info:   "2",
 }
 
 var current = Macchiato

@@ -16,6 +16,7 @@ const (
 	AskNothing Ask = iota
 	AskText        // a name; the action gets what was typed
 	AskConfirm     // y/n; the action gets "y" or "n"
+	AskHost        // a host picked from the hosts list; the action gets its label
 )
 
 // Current names the value a text prompt starts with, so a rename edits the
@@ -152,6 +153,9 @@ func All() []Layer {
 				{Key: "v", Section: "split", Desc: "split right", Native: split("right"), Run: actions.SplitRight},
 				{Key: "s", Section: "split", Desc: "split down", Native: split("down"), Run: actions.SplitDown},
 				{Key: "f", Section: "move", Desc: "float this pane", Run: actions.FloatPane},
+				{Key: "t", Section: "move", Desc: "move to a new tab", Run: actions.MoveToNewTab},
+				{Key: "e", Section: "move", Desc: "swap with the largest pane", Run: actions.SwapLargest},
+				{Key: "u", Section: "move", Desc: "unfloat into the tab", Run: actions.Unfloat},
 				{Key: "h", Section: "size", Desc: "resize left", Repeat: true, Run: actions.Resize(view.Left)},
 				{Key: "j", Section: "size", Desc: "resize down", Repeat: true, Run: actions.Resize(view.Down)},
 				{Key: "k", Section: "size", Desc: "resize up", Repeat: true, Run: actions.Resize(view.Up)},
@@ -183,16 +187,40 @@ func All() []Layer {
 				{Key: "x", Section: "tab", Desc: "close tab", Run: actions.CloseTab},
 				{Key: "<", Section: "move", Desc: "move tab back", Repeat: true, Run: actions.MoveTabBack},
 				{Key: ">", Section: "move", Desc: "move tab forward", Repeat: true, Run: actions.MoveTabForward},
+				{Key: "w", Section: "move", Desc: "move tab to a new window", Run: actions.MoveTabToNewWindow},
 			}, digits("go", "go to tab %d", false, actions.GoTab)...),
 		},
 		{
 			ID: "floats", Key: "f", Title: "floats",
-			Hint: "create, float, minimize and show",
+			Hint: "create, float, raise, size, minimize and show",
 			Items: append([]Item{
 				{Key: "n", Section: "float", Desc: "new floating shell", Run: actions.NewFloat},
 				{Key: "p", Section: "float", Desc: "float this pane", Run: actions.FloatPane},
+				{Key: "r", Section: "stack", Desc: "raise this float", Repeat: true, Run: actions.RaiseFloat},
+				{Key: "o", Section: "stack", Desc: "lower this float", Repeat: true, Run: actions.LowerFloat},
+				{Key: "-", Section: "this", Desc: "minimize or restore this float", Run: actions.ToggleFloatMinimized},
+				{Key: "x", Section: "this", Desc: "close this float", Run: actions.CloseFloat},
+				{Key: "s", Section: "size", Desc: "small", Run: actions.FloatResize(actions.SmallFloat)},
+				{Key: "c", Section: "size", Desc: "centered", Run: actions.FloatResize(actions.CenteredFloat)},
+				{Key: "l", Section: "size", Desc: "large", Run: actions.FloatResize(actions.LargeFloat)},
 				{Key: "m", Section: "show", Desc: "minimize every float", Run: actions.MinimizeFloats},
 			}, digits("show", "show float %d", false, actions.ShowFloat)...),
+		},
+		{
+			ID: "hosts", Key: "o", Title: "hosts",
+			Hint: "connect, disconnect and forward ports in the app",
+			Items: []Item{
+				{Key: "c", Section: "host", Desc: "connect a host", Ask: AskHost, Run: actions.ConnectHost},
+				{Key: "d", Section: "host", Desc: "disconnect a host", Ask: AskHost, Run: actions.DisconnectHost},
+				{Key: "f", Section: "port", Desc: "forward a port", Run: actions.ForwardPort},
+			},
+		},
+		{
+			ID: "config", Key: "c", Title: "config",
+			Hint: "reload the config file",
+			Items: []Item{
+				{Key: "r", Section: "server", Desc: "reload config", Repeat: true, Run: actions.ReloadConfig},
+			},
 		},
 	}
 }

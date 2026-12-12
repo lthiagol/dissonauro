@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/lthiagol/dissonauro/internal/rex"
 	"github.com/lthiagol/dissonauro/internal/view"
@@ -33,7 +34,10 @@ type Outcome struct {
 	Next Next
 	// Target is the new target when the action changed it, else empty.
 	Target string
-	Err    error
+	// Info is a note for the message line when the action succeeds and the
+	// overlay stays open; it is not an error.
+	Info string
+	Err  error
 }
 
 // Ctx is what every action works on.
@@ -341,9 +345,103 @@ func PassThrough(c *Ctx, _ string) Outcome {
 	return c.simple(Close, "block.method", map[string]any{"block_id": c.Target, "method": "write", "args": map[string]any{"data": "\x01"}})
 }
 
-// FloatPane moves the target into its own float; it keeps focus on close.
+// FloatPane moves the target into its own float, where new floats go; it
+// keeps focus on close. The API needs the float's bounds.
 func FloatPane(c *Ctx, _ string) Outcome {
-	return c.simple(Close, "session.float_block", map[string]any{"block_id": c.Target})
+	return c.simple(Close, "session.float_block", map[string]any{"block_id": c.Target, "bounds": FloatBounds})
+}
+
+// MoveToNewTab moves the target into a window of its own. The window needs a
+// block to start with, so a shell is made, the target is moved beside it and
+// the shell closes. The new window becomes active, which hides the overlay.
+func MoveToNewTab(c *Ctx, _ string) Outcome {
+	if _, _, _, err := c.targetWindow(); err != nil {
+		return fail(err)
+	}
+	var r struct {
+		WindowID string   `json:"window_id"`
+		BlockIDs []string `json:"block_ids"`
+	}
+	if err := c.call("session.new_window", map[string]any{"layout": shellLayout("", nil, c.Cwd())}, &r); err != nil {
+		return fail(err)
+	}
+	if len(r.BlockIDs) == 0 {
+		return fail(errors.New("session.new_window: no block created"))
+	}
+	shell := r.BlockIDs[0]
+	if err := c.call("session.move_block", map[string]any{
+		"block_id": c.Target, "anchor_block_id": shell, "direction": "horizontal", "side": "after",
+	}, nil); err != nil {
+		// Do not leave an empty tab behind a failed move.
+		_ = c.call("session.close_window", map[string]any{"window_id": r.WindowID}, nil)
+		return fail(err)
+	}
+	if err := c.call("block.close", map[string]any{"block_id": shell}, nil); err != nil {
+		return fail(err)
+	}
+	return Outcome{Next: CloseOnly}
+}
+
+// sizeEps is how close two pane areas must be to count as the same size.
+const sizeEps = 1e-6
+
+// largestPanes are the panes of a tiled layer with the most area, in layout
+// order; empty for no layer.
+func largestPanes(t *view.Layer) []*view.Node {
+	if t == nil {
+		return nil
+	}
+	leaves := t.Layout.Leaves()
+	most := 0.0
+	for _, n := range leaves {
+		most = math.Max(most, n.Rect[2]*n.Rect[3])
+	}
+	var big []*view.Node
+	for _, n := range leaves {
+		if n.Rect[2]*n.Rect[3] >= most-sizeEps {
+			big = append(big, n)
+		}
+	}
+	return big
+}
+
+// SwapLargest swaps the target with the largest tiled pane. A target that is
+// one of the largest (equal sizes count) stays where it is.
+func SwapLargest(c *Ctx, _ string) Outcome {
+	_, w, _, err := c.targetWindow()
+	if err != nil {
+		return fail(err)
+	}
+	tiled := w.Tiled()
+	if tiled == nil || !tiled.Has(c.Target) {
+		return fail(errors.New("the target pane is not in the tab's layout"))
+	}
+	big := largestPanes(tiled)
+	if len(big) == 0 {
+		return fail(errors.New("the tab's layout is empty"))
+	}
+	for _, n := range big {
+		if n.BlockID == c.Target {
+			return Outcome{Next: Close}
+		}
+	}
+	return c.simple(Close, "session.swap_blocks", map[string]any{"block_id": c.Target, "other_block_id": big[0].BlockID})
+}
+
+// Unfloat moves the target's float back into the tab's layout, beside the
+// largest tiled pane; the target keeps focus on close.
+func Unfloat(c *Ctx, _ string) Outcome {
+	w, _, err := c.floatOf()
+	if err != nil {
+		return fail(err)
+	}
+	big := largestPanes(w.Tiled())
+	if len(big) == 0 {
+		return fail(errors.New("the tab has no tiled pane to join"))
+	}
+	return c.simple(Close, "session.move_block", map[string]any{
+		"block_id": c.Target, "anchor_block_id": big[0].BlockID, "direction": "horizontal", "side": "after",
+	})
 }
 
 // Resize moves the border of the innermost split around the target along d's
@@ -503,6 +601,12 @@ func MoveTabForward(c *Ctx, _ string) Outcome {
 	return c.simple(Stay, "session.move_window", args)
 }
 
+// MoveTabToNewWindow has the app move the target's tab into a window of its
+// own. The overlay is in that tab, so it goes.
+func MoveTabToNewWindow(c *Ctx, _ string) Outcome {
+	return c.appDo("client.tab.move_to_new_window", nil)
+}
+
 // GoTab makes the nth window (1-based) active.
 func GoTab(n int) Func {
 	return func(c *Ctx, _ string) Outcome {
@@ -578,6 +682,94 @@ func ShowFloat(n int) Func {
 	}
 }
 
+// floatOf finds the window of the target and its floating layer, which the
+// float actions work on. The tiled layout and the overlay's own float are not
+// floats to act on.
+func (c *Ctx) floatOf() (*view.Window, *view.Layer, error) {
+	_, w, l, err := c.targetWindow()
+	if err != nil {
+		return nil, nil, err
+	}
+	if l.Tiled() {
+		return nil, nil, errors.New("the target pane is not in a float")
+	}
+	if l.Has(c.Self) {
+		return nil, nil, errors.New("the target is the overlay's own float")
+	}
+	return w, l, nil
+}
+
+// RaiseFloat raises the target's float to the front. The overlay's float is
+// raised again after it, so the overlay is never covered.
+func RaiseFloat(c *Ctx, _ string) Outcome {
+	w, l, err := c.floatOf()
+	if err != nil {
+		return fail(err)
+	}
+	if err := c.call("session.raise_layer", map[string]any{"layer_id": l.LayerID}, nil); err != nil {
+		return fail(err)
+	}
+	for _, f := range w.Floats() {
+		if f.Has(c.Self) {
+			return c.simple(Stay, "session.raise_layer", map[string]any{"layer_id": f.LayerID})
+		}
+	}
+	return Outcome{Next: Stay}
+}
+
+// LowerFloat moves the target's float behind the other floats.
+func LowerFloat(c *Ctx, _ string) Outcome {
+	_, l, err := c.floatOf()
+	if err != nil {
+		return fail(err)
+	}
+	return c.simple(Stay, "session.lower_layer", map[string]any{"layer_id": l.LayerID})
+}
+
+// ToggleFloatMinimized minimizes the target's float, or restores it when it
+// is minimized, focusing it. Either way the overlay goes without refocusing
+// the target.
+func ToggleFloatMinimized(c *Ctx, _ string) Outcome {
+	_, l, err := c.floatOf()
+	if err != nil {
+		return fail(err)
+	}
+	if l.Minimized() {
+		return c.simple(CloseOnly, "session.set_layer_state", map[string]any{
+			"layer_id": l.LayerID, "state": "normal", "focus": true,
+		})
+	}
+	return c.simple(CloseOnly, "session.set_layer_state", map[string]any{"layer_id": l.LayerID, "state": "minimized"})
+}
+
+// CloseFloat closes the target's float and every block in it.
+func CloseFloat(c *Ctx, _ string) Outcome {
+	_, l, err := c.floatOf()
+	if err != nil {
+		return fail(err)
+	}
+	return c.simple(CloseOnly, "session.close_layer", map[string]any{"layer_id": l.LayerID})
+}
+
+// Size presets of a float, as [x, y, w, h] fractions of the window: small, in
+// the middle; centered, the overlay's own size; large, nearly the window.
+var (
+	SmallFloat    = []float64{0.3, 0.3, 0.4, 0.4}
+	CenteredFloat = []float64{0.15, 0.15, 0.7, 0.7}
+	LargeFloat    = []float64{0.05, 0.05, 0.9, 0.9}
+)
+
+// FloatResize moves and resizes the target's float to bounds.
+func FloatResize(bounds []float64) Func {
+	return func(c *Ctx, _ string) Outcome {
+		_, l, err := c.floatOf()
+		if err != nil {
+			return fail(err)
+		}
+		return c.simple(Close, "session.resize_layer", map[string]any{"layer_id": l.LayerID, "bounds": bounds})
+	}
+}
+
 // ---- tools ----
 
 // ToolLabel is the label of a tool's float, shared with the Lua module.
@@ -623,4 +815,53 @@ func SplitTool(argv []string) Func {
 		}
 		return Outcome{Next: Close, Target: b}
 	}
+}
+
+// ---- hosts ----
+
+// ConnectHost has the app connect to the host the user named.
+func ConnectHost(c *Ctx, name string) Outcome { return c.hostDo("client.host.connect", name) }
+
+// DisconnectHost has the app disconnect from the host the user named.
+func DisconnectHost(c *Ctx, name string) Outcome { return c.hostDo("client.host.disconnect", name) }
+
+func (c *Ctx) hostDo(action, name string) Outcome {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return fail(errors.New("type a host name"))
+	}
+	return c.appDo(action, map[string]string{"host": name})
+}
+
+// ForwardPort has the app ask which port to forward, so the overlay goes.
+func ForwardPort(c *Ctx, _ string) Outcome {
+	return c.appDo("client.host.forward_port", nil)
+}
+
+// ---- config ----
+
+// ReloadConfig makes the server read its config file again. Problems the
+// reload found are shown; a clean reload says so and the overlay stays, so the
+// user can read it.
+func ReloadConfig(c *Ctx, _ string) Outcome {
+	raw, err := c.Client.At("", "").Call("server.config_reload", nil)
+	if err != nil {
+		return fail(err)
+	}
+	var r struct {
+		Diagnostics []struct {
+			Message string `json:"message"`
+		} `json:"diagnostics"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return fail(fmt.Errorf("server.config_reload: %v", err))
+	}
+	var msgs []string
+	for _, d := range r.Diagnostics {
+		msgs = append(msgs, d.Message)
+	}
+	if len(msgs) > 0 {
+		return fail(errors.New("config: " + strings.Join(msgs, "; ")))
+	}
+	return Outcome{Next: Stay, Info: "config reloaded"}
 }

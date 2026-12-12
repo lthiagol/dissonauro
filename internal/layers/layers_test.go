@@ -6,7 +6,7 @@ import (
 )
 
 func TestRootKeysMatchTheTable(t *testing.T) {
-	want := map[string]string{"n": "navigation", "p": "panes", "s": "sessions", "t": "tabs", "f": "floats"}
+	want := map[string]string{"n": "navigation", "p": "panes", "s": "sessions", "t": "tabs", "f": "floats", "o": "hosts", "c": "config"}
 	for _, l := range All() {
 		if want[l.Key] != l.ID {
 			t.Errorf("layer %s on key %s", l.ID, l.Key)
@@ -28,7 +28,8 @@ func TestEveryItemRunsAndKeysAreUnique(t *testing.T) {
 				t.Errorf("%s: key %s twice", l.ID, it.Key)
 			}
 			seen[it.Key] = true
-			if it.Ask != AskNothing && it.Prompt == "" {
+			// The host picker asks with a list, not a prompt.
+			if it.Ask != AskNothing && it.Ask != AskHost && it.Prompt == "" {
 				t.Errorf("%s %s asks without a prompt", l.ID, it.Key)
 			}
 		}
@@ -123,7 +124,7 @@ func TestToolsFollowThePath(t *testing.T) {
 	for _, it := range r.Tools {
 		keys += it.Key
 	}
-	if keys != "lLhH" || len(r.Layers) != 5 {
+	if keys != "lLhH" || len(r.Layers) != 7 {
 		t.Errorf("root tools %q, %d layers", keys, len(r.Layers))
 	}
 }
@@ -160,5 +161,30 @@ func TestNativeMirrorsRexsActions(t *testing.T) {
 				t.Errorf("%s %s: native %+v, want %v", l.ID, it.Key, it.Native, w)
 			}
 		}
+	}
+}
+
+func TestCoverageItemsRepeatOrClose(t *testing.T) {
+	// Raise, lower and reload keep the overlay open; the others close it.
+	for _, k := range [][2]string{{"floats", "r"}, {"floats", "o"}, {"config", "r"}} {
+		if it := item(t, k[0], k[1]); !it.Repeat {
+			t.Errorf("%v should repeat", k)
+		}
+	}
+	for _, k := range [][2]string{{"panes", "t"}, {"panes", "e"}, {"panes", "u"}, {"tabs", "w"}, {"floats", "-"}, {"floats", "x"}, {"floats", "s"}, {"floats", "c"}, {"floats", "l"}, {"hosts", "f"}} {
+		if it := item(t, k[0], k[1]); !it.Closes() {
+			t.Errorf("%v should close", k)
+		}
+	}
+}
+
+func TestHostsPickFromTheHostsList(t *testing.T) {
+	for _, k := range []string{"c", "d"} {
+		if it := item(t, "hosts", k); it.Ask != AskHost || !it.Closes() {
+			t.Errorf("hosts %s: ask %v, closes %v", k, it.Ask, it.Closes())
+		}
+	}
+	if item(t, "hosts", "f").Ask != AskNothing {
+		t.Error("forward a port asks nothing: the app asks")
 	}
 }

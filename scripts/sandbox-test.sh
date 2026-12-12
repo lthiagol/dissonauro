@@ -181,6 +181,51 @@ wait_for 5 sheet_split yes && ok "the sheet filters" || bad "the sheet filters: 
 rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null
 wait_for 5 overlays 0 && ok "ctrl+c closes the sheet's overlay" || bad "ctrl+c closes the sheet's overlay: $(overlays) left"
 
+echo "floats: size preset and close"
+# A float of its own, made with the API so its block is known; the overlay opened
+# over it sizes it, then closes it.
+fb=$(rex "${X[@]}" api call -s "$sid" session.new_layer '{"bounds":[0.05,0.05,0.9,0.9],"focus":false,"layout":{"block":{"flavor":"com.superlogical.terminal.shell","label":"dz:sized"}}}' | jq -r '.block_ids[0]')
+fbounds() { view | jq -c --arg b "$fb" '[.windows[0].layers[] | select(any(.blocks[]; .block_id == $b)) | .bounds]'; }
+has_block() { view | jq --arg b "$fb" '[.windows[].layers[].blocks[] | select(.block_id == $b)] | length'; }
+run dz_overlay "$fb"
+wait_for 5 overlays 1 || true
+ob=$(overlay_block)
+wait_for 5 "fg_name $ob" dissonauro || true
+sleep 0.5
+rex "${X[@]}" send -b "$ob" f >/dev/null; sleep 0.3
+rex "${X[@]}" send -b "$ob" s >/dev/null
+wait_for 5 overlays 0 && ok "small closes the overlay" || bad "small closes the overlay: $(overlays) left"
+check "small sets the float to 0.3 0.3 0.4 0.4" "$(fbounds)" '[[0.3,0.3,0.4,0.4]]'
+run dz_overlay "$fb"
+wait_for 5 overlays 1 || true
+ob=$(overlay_block)
+wait_for 5 "fg_name $ob" dissonauro || true
+sleep 0.5
+rex "${X[@]}" send -b "$ob" f >/dev/null; sleep 0.3
+rex "${X[@]}" send -b "$ob" x >/dev/null
+wait_for 5 has_block 0 && ok "x closes the float and its block" || bad "x closes the float: $(has_block) block(s) left"
+wait_for 5 overlays 0 || bad "x leaves the overlay open: $(overlays) left"
+
+echo "panes: float this pane"
+# A pane beside the shell is floated from the overlay's panes layer (p, f): the
+# pane's block ends up in a float at the overlay's float bounds, and the overlay
+# goes. Without bounds the API refuses the call.
+pf=$(rex "${X[@]}" run -s "$sid" -b "$shell" --split=right --json -- sh -c 'cat' | jq -r '.block_ids[0]')
+sleep 0.5
+floated() { view | jq -r --arg b "$pf" '[.windows[0].layers[] | select(.kind != "tiled") | .blocks[] | select(.block_id == $b)] | length'; }
+pf_bounds() { view | jq -c --arg b "$pf" '[.windows[0].layers[] | select(any(.blocks[]; .block_id == $b)) | .bounds]'; }
+check "the pane starts tiled" "$(floated)" "0"
+run dz_overlay "$pf"
+wait_for 5 overlays 1 || true
+ob=$(overlay_block)
+wait_for 5 "fg_name $ob" dissonauro || true
+sleep 0.5
+rex "${X[@]}" send -b "$ob" p >/dev/null; sleep 0.3
+rex "${X[@]}" send -b "$ob" f >/dev/null
+wait_for 5 overlays 0 && ok "f closes the overlay" || bad "f closes the overlay: $(overlays) left"
+wait_for 5 floated 1 && ok "f floats the pane" || bad "f floats the pane: $(floated) float(s) hold it"
+check "f puts the float at the overlay's float bounds" "$(pf_bounds)" '[[0.05,0.05,0.9,0.9]]'
+
 echo "launcher icons (lua)"
 # The launcher passes --icons plain only when plain is set, and setup
 # refuses another value; checked in plain Lua with rex stubbed out.

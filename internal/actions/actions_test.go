@@ -237,7 +237,7 @@ func TestPaneOneShots(t *testing.T) {
 		{"rename", RenamePane, "logs", Close, call("session.set_block_label", map[string]any{"block_id": "block:t", "label": "logs"})},
 		{"clear", ClearPane, "", Close, call("block.method", map[string]any{"block_id": "block:t", "method": "clear"})},
 		{"pass through", PassThrough, "", Close, call("block.method", map[string]any{"block_id": "block:t", "method": "write", "args": map[string]any{"data": "\x01"}})},
-		{"float", FloatPane, "", Close, call("session.float_block", map[string]any{"block_id": "block:t"})},
+		{"float", FloatPane, "", Close, call("session.float_block", map[string]any{"block_id": "block:t", "bounds": []any{0.05, 0.05, 0.9, 0.9}})},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -494,5 +494,229 @@ func TestErrorsStay(t *testing.T) {
 	o := Zoom(c, "")
 	if o.Next != Stay || o.Err == nil || o.Err.Error() != "session.zoom_block: not_found" {
 		t.Errorf("got %+v", o)
+	}
+}
+
+// uneven is a tab of one large pane and two small ones stacked beside it.
+const uneven = `{"windows":[{"window_id":"window:w","layers":[{"layer_id":"layer:tiled","kind":"tiled",
+ "layout":{"rect":[0,0,1,1],"split":{"direction":"horizontal","ratio":0.7,
+  "before":{"rect":[0,0,0.7,1],"block_id":"block:big"},
+  "after":{"rect":[0.7,0,0.3,1],"split":{"direction":"vertical","ratio":0.5,
+   "before":{"rect":[0.7,0,0.3,0.5],"block_id":"block:a"},
+   "after":{"rect":[0.7,0.5,0.3,0.5],"block_id":"block:b"}}}}},
+ "blocks":[{"block_id":"block:big"},{"block_id":"block:a"},{"block_id":"block:b"}]}]}]}`
+
+func TestMoveToNewTab(t *testing.T) {
+	js, _, id := fixture(t, "floats")
+	c, f := newCtx(js, id["shell"], "s")
+	f.Responses["session.new_window"] = `{"window_id":"window:new","block_ids":["block:shell"],"revision":3}`
+	checkOutcome(t, MoveToNewTab(c, ""), CloseOnly, "")
+	expect(t, f,
+		processCall(id["shell"]),
+		call("session.new_window", map[string]any{"layout": shell("/src/app")}),
+		call("session.move_block", map[string]any{"block_id": id["shell"], "anchor_block_id": "block:shell", "direction": "horizontal", "side": "after"}),
+		call("block.close", map[string]any{"block_id": "block:shell"}),
+	)
+}
+
+func TestMoveToNewTabFailedMoveClosesTheNewWindow(t *testing.T) {
+	js, _, id := fixture(t, "floats")
+	c, f := newCtx(js, id["shell"], "s")
+	f.Responses["session.new_window"] = `{"window_id":"window:new","block_ids":["block:shell"],"revision":3}`
+	f.Errors["session.move_block"] = errors.New("session.move_block: conflict")
+	o := MoveToNewTab(c, "")
+	if o.Next != Stay || o.Err == nil || o.Err.Error() != "session.move_block: conflict" {
+		t.Fatalf("got %+v", o)
+	}
+	expect(t, f,
+		processCall(id["shell"]),
+		call("session.new_window", map[string]any{"layout": shell("/src/app")}),
+		call("session.move_block", map[string]any{"block_id": id["shell"], "anchor_block_id": "block:shell", "direction": "horizontal", "side": "after"}),
+		call("session.close_window", map[string]any{"window_id": "window:new"}),
+	)
+}
+
+func TestSwapLargest(t *testing.T) {
+	c, f := newCtx(uneven, "block:a", "s")
+	checkOutcome(t, SwapLargest(c, ""), Close, "")
+	expect(t, f, call("session.swap_blocks", map[string]any{"block_id": "block:a", "other_block_id": "block:big"}))
+
+	// The largest pane, or one of several equal largest ones, stays put.
+	c, f = newCtx(uneven, "block:big", "s")
+	checkOutcome(t, SwapLargest(c, ""), Close, "")
+	expect(t, f)
+	js, _, id := fixture(t, "grid")
+	c, f = newCtx(js, id["tr"], "s")
+	checkOutcome(t, SwapLargest(c, ""), Close, "")
+	expect(t, f)
+
+	c, f = newCtx(uneven, "block:gone", "s")
+	if o := SwapLargest(c, ""); o.Next != Stay || o.Err == nil {
+		t.Errorf("target not in the layout: got %+v", o)
+	}
+	expect(t, f)
+}
+
+func TestUnfloatJoinsTheLargestPane(t *testing.T) {
+	js, _, id := fixture(t, "floats")
+	c, f := newCtx(js, id["dz:two"], "block:overlay")
+	checkOutcome(t, Unfloat(c, ""), Close, "")
+	expect(t, f, call("session.move_block", map[string]any{
+		"block_id": id["dz:two"], "anchor_block_id": id["shell"], "direction": "horizontal", "side": "after",
+	}))
+
+	c, f = newCtx(js, id["shell"], "block:overlay")
+	if o := Unfloat(c, ""); o.Next != Stay || o.Err == nil || o.Err.Error() != "the target pane is not in a float" {
+		t.Errorf("tiled target: got %+v", o)
+	}
+	expect(t, f)
+}
+
+func TestRaiseFloatKeepsTheOverlayOnTop(t *testing.T) {
+	js, v, id := fixture(t, "floats")
+	fs := v.Windows[0].Floats()
+	c, f := newCtx(js, id["dz:one"], id["dz:two"])
+	checkOutcome(t, RaiseFloat(c, ""), Stay, "")
+	expect(t, f,
+		call("session.raise_layer", map[string]any{"layer_id": fs[0].LayerID}),
+		call("session.raise_layer", map[string]any{"layer_id": fs[1].LayerID}),
+	)
+
+	// Without the overlay's float in view, only the target's float is raised.
+	c, f = newCtx(js, id["dz:one"], "block:overlay")
+	checkOutcome(t, RaiseFloat(c, ""), Stay, "")
+	expect(t, f, call("session.raise_layer", map[string]any{"layer_id": fs[0].LayerID}))
+}
+
+func TestLowerFloat(t *testing.T) {
+	js, v, id := fixture(t, "floats")
+	c, f := newCtx(js, id["dz:two"], "block:overlay")
+	checkOutcome(t, LowerFloat(c, ""), Stay, "")
+	expect(t, f, call("session.lower_layer", map[string]any{"layer_id": v.Windows[0].Floats()[1].LayerID}))
+}
+
+func TestFloatActionsNeedAFloat(t *testing.T) {
+	js, _, id := fixture(t, "floats")
+	for name, fn := range map[string]Func{
+		"raise":    RaiseFloat,
+		"lower":    LowerFloat,
+		"minimize": ToggleFloatMinimized,
+		"close":    CloseFloat,
+		"resize":   FloatResize(SmallFloat),
+	} {
+		c, f := newCtx(js, id["shell"], "block:overlay")
+		if o := fn(c, ""); o.Next != Stay || o.Err == nil || o.Err.Error() != "the target pane is not in a float" {
+			t.Errorf("%s on a tiled pane: got %+v", name, o)
+		}
+		expect(t, f)
+	}
+	js2, _, id2 := fixture(t, "floats")
+	c, f := newCtx(js2, id2["dz:one"], id2["dz:one"])
+	if o := CloseFloat(c, ""); o.Err == nil {
+		t.Errorf("the overlay's own float: got %+v", o)
+	}
+	expect(t, f)
+}
+
+func TestToggleFloatMinimized(t *testing.T) {
+	js, v, id := fixture(t, "floats")
+	fs := v.Windows[0].Floats()
+	c, f := newCtx(js, id["dz:two"], "block:overlay")
+	checkOutcome(t, ToggleFloatMinimized(c, ""), CloseOnly, "")
+	expect(t, f, call("session.set_layer_state", map[string]any{"layer_id": fs[1].LayerID, "state": "minimized"}))
+
+	// dz:one is minimized in the fixture: this restores it and focuses it.
+	c, f = newCtx(js, id["dz:one"], "block:overlay")
+	checkOutcome(t, ToggleFloatMinimized(c, ""), CloseOnly, "")
+	expect(t, f, call("session.set_layer_state", map[string]any{"layer_id": fs[0].LayerID, "state": "normal", "focus": true}))
+}
+
+func TestCloseFloat(t *testing.T) {
+	js, v, id := fixture(t, "floats")
+	c, f := newCtx(js, id["dz:two"], "block:overlay")
+	checkOutcome(t, CloseFloat(c, ""), CloseOnly, "")
+	expect(t, f, call("session.close_layer", map[string]any{"layer_id": v.Windows[0].Floats()[1].LayerID}))
+}
+
+func TestFloatSizePresets(t *testing.T) {
+	js, v, id := fixture(t, "floats")
+	id2 := v.Windows[0].Floats()[1].LayerID
+	for _, tc := range []struct {
+		name   string
+		bounds []float64
+	}{
+		{"small", []float64{0.3, 0.3, 0.4, 0.4}},
+		{"centered", []float64{0.15, 0.15, 0.7, 0.7}},
+		{"large", []float64{0.05, 0.05, 0.9, 0.9}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, f := newCtx(js, id["dz:two"], "block:overlay")
+			want := []any{tc.bounds[0], tc.bounds[1], tc.bounds[2], tc.bounds[3]}
+			checkOutcome(t, FloatResize(tc.bounds)(c, ""), Close, "")
+			expect(t, f, call("session.resize_layer", map[string]any{"layer_id": id2, "bounds": want}))
+		})
+	}
+}
+
+func TestMoveTabToNewWindowAsksTheApp(t *testing.T) {
+	c, f := newCtx("{}", "b", "s")
+	f.Responses["session.list_clients"] = clients
+	checkOutcome(t, MoveTabToNewWindow(c, ""), CloseOnly, "")
+	want := []rex.DoCall{{Client: "client:app", Action: "client.tab.move_to_new_window"}}
+	if !reflect.DeepEqual(f.Dos, want) {
+		t.Errorf("dos %#v", f.Dos)
+	}
+}
+
+func TestHostActionsNameTheHostToTheApp(t *testing.T) {
+	c, f := newCtx("{}", "b", "s")
+	f.Responses["session.list_clients"] = clients
+	checkOutcome(t, ConnectHost(c, " box "), CloseOnly, "")
+	checkOutcome(t, DisconnectHost(c, "box"), CloseOnly, "")
+	checkOutcome(t, ForwardPort(c, ""), CloseOnly, "")
+	want := []rex.DoCall{
+		{Client: "client:app", Action: "client.host.connect", Args: map[string]string{"host": "box"}},
+		{Client: "client:app", Action: "client.host.disconnect", Args: map[string]string{"host": "box"}},
+		{Client: "client:app", Action: "client.host.forward_port"},
+	}
+	if !reflect.DeepEqual(f.Dos, want) {
+		t.Errorf("dos %#v", f.Dos)
+	}
+
+	// Nothing is sent for an empty name, and without an app nothing is sent.
+	if o := ConnectHost(c, "  "); o.Next != Stay || o.Err == nil {
+		t.Errorf("empty name: got %+v", o)
+	}
+	f.Responses["session.list_clients"] = `{"clients":[{"client_id":"client:cli","info":{"kind":"cli"}}]}`
+	if o := ForwardPort(c, ""); o.Next != Stay || o.Err == nil {
+		t.Errorf("no app: got %+v", o)
+	}
+	if len(f.Dos) != 3 {
+		t.Errorf("dos %#v", f.Dos)
+	}
+}
+
+func TestReloadConfig(t *testing.T) {
+	c, f := newCtx("{}", "b", "s")
+	f.Responses["server.config_reload"] = `{"generation":2,"diagnostics":[]}`
+	// A clean reload says so and stays: the overlay closes only on esc.
+	o := ReloadConfig(c, "")
+	checkOutcome(t, o, Stay, "")
+	if o.Info != "config reloaded" {
+		t.Errorf("clean reload says %q", o.Info)
+	}
+	// The reload is server-wide: it goes to the server without a session.
+	if len(f.Calls) != 1 || f.Calls[0].Method != "server.config_reload" || f.Calls[0].Session != "" {
+		t.Errorf("calls %+v", f.Calls)
+	}
+
+	f.Responses["server.config_reload"] = `{"generation":3,"diagnostics":[{"severity":"error","message":"rex.bind: expected a string"},{"severity":"warning","message":"unused"}]}`
+	if o := ReloadConfig(c, ""); o.Next != Stay || o.Err == nil || o.Err.Error() != "config: rex.bind: expected a string; unused" {
+		t.Errorf("problems: got %+v", o)
+	}
+
+	f.Errors["server.config_reload"] = errors.New("server.config_reload: 403")
+	if o := ReloadConfig(c, ""); o.Next != Stay || o.Err == nil || o.Err.Error() != "server.config_reload: 403" {
+		t.Errorf("failure: got %+v", o)
 	}
 }

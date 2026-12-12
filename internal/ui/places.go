@@ -33,6 +33,9 @@ type navigatr struct {
 	// agents is set for the agents navigatr: the same reads, drawn as a
 	// list of agents (agents.go).
 	agents bool
+	// pick is set for the host picker: the same list, rows of hosts, and
+	// a pick runs an action on the host (hosts.go).
+	pick *hostPick
 }
 
 type serverSlot struct {
@@ -176,11 +179,16 @@ type navRow struct {
 	// err and server are a session heading's read error and its server's
 	// label: what says why the heading has no pane to jump to.
 	err, server string
+	// picked is the host a picker row runs its action on.
+	picked *places.Host
 }
 
 // rows is the tree as drawn now: folds applied, or all open while filtering.
 func (m *Model) navRows() []navRow {
 	n := m.nav
+	if n.pick != nil {
+		return m.pickRows()
+	}
 	if n.agents {
 		return m.agentRows()
 	}
@@ -372,6 +380,9 @@ func (m *Model) navLines() []line {
 	for _, r := range m.navRows() {
 		ls = append(ls, line{text: m.navLine(r, cw), row: r.id})
 	}
+	if len(ls) == 0 && m.nav.pick != nil && len(m.nav.pick.hosts) == 0 {
+		ls = append(ls, line{text: dimStyle().Render(cut("no hosts", cw))})
+	}
 	if len(ls) == 0 && m.filter != "" {
 		ls = append(ls, line{text: dimStyle().Render(cut("nothing matches", cw))})
 	}
@@ -476,6 +487,9 @@ func (m *Model) settle() []navRow {
 // navKey handles the navigatr's own keys; false for the common ones.
 func (m *Model) navKey(k string) (tea.Cmd, bool) {
 	n := m.nav
+	if n.pick != nil {
+		return m.pickKey(k)
+	}
 	if n.agents {
 		return m.agentsKey(k)
 	}
@@ -559,6 +573,9 @@ func (m *Model) jumpSession(readErr, name, server string, p *actions.Place) tea.
 // server row folds or opens instead, it has no one place.
 func (m *Model) navEnter(r navRow) tea.Cmd {
 	n := m.nav
+	if r.picked != nil {
+		return m.pickHost(r.picked)
+	}
 	if r.place == nil {
 		if !r.foldable {
 			return nil

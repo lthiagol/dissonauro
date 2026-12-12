@@ -21,6 +21,7 @@ func headingStyle() lipgloss.Style { return theme.Fg(theme.Current().Heading).Bo
 func dimStyle() lipgloss.Style     { return theme.Fg(theme.Current().Dim) }
 func borderStyle() lipgloss.Style  { return theme.Fg(theme.Current().Border) }
 func errorStyle() lipgloss.Style   { return theme.Fg(theme.Current().Error) }
+func infoStyle() lipgloss.Style    { return theme.Fg(theme.Current().Info) }
 
 // stateStyle colours an agent state's symbol.
 func stateStyle(state string) lipgloss.Style { return theme.Fg(theme.Current().StateColour(state)) }
@@ -287,14 +288,19 @@ func (m *Model) tail() []string {
 
 // msgLines is the message line, word-wrapped to the frame so every word is on
 // screen: one string per row it takes. A word wider than the frame is broken
-// where the row ends.
+// where the row ends. An error is drawn in the error colour, a note in the
+// info one.
 func (m *Model) msgLines() []string {
-	if m.msg == "" {
+	text, style := m.msg, errorStyle()
+	if text == "" {
+		text, style = m.info, infoStyle()
+	}
+	if text == "" {
 		return nil
 	}
 	var ls []string
-	for _, s := range strings.Split(ansi.Wrap(m.msg, m.contentWidth(), " "), "\n") {
-		ls = append(ls, errorStyle().Render(s))
+	for _, s := range strings.Split(ansi.Wrap(text, m.contentWidth(), " "), "\n") {
+		ls = append(ls, style.Render(s))
 	}
 	return ls
 }
@@ -387,6 +393,8 @@ func (m *Model) View() string {
 // crumb is the screen's path, drawn in the top border.
 func (m *Model) crumb() string {
 	switch {
+	case m.nav != nil && m.nav.pick != nil:
+		return "dissonauro › " + m.nav.pick.act.Desc
 	case m.nav != nil && m.nav.agents:
 		return "dissonauro › agents"
 	case m.nav != nil:

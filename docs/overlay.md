@@ -126,6 +126,12 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 | | `s` | sessions layer (managr's "workspaces") | | |
 | | `t` | tabs layer | | |
 | | `f` | floats layer | | |
+| | `o` | hosts layer (connect, disconnect, forward a port) | app `client.host.*` via `rex -C … do` | |
+| | `c` | config layer (reload config) | `server.config_reload` | |
+| hosts | `c` | connect a host: pick it from the hosts list (see below) | app `client.host.connect host=` via `rex -C … do` | closes |
+| | `d` | disconnect a host: pick it from the hosts list | app `client.host.disconnect host=` via `rex -C … do` | closes |
+| | `f` | forward a port (the app asks) | app `client.host.forward_port` via `rex -C … do` | closes |
+| config | `r` | reload the config file: a clean reload says so, a problem stays on the message line | `server.config_reload` | repeat |
 | | `l` `b` `y` `h` `d` | lazygit, btop, yazi, `hunk diff`, lazydocker as a toggled float | see Tools | |
 | | `L` `B` `Y` `H` `D` | the same in a split to the right of the target | `session.new_split` | |
 | navigation | `h` `j` `k` `l` | focus pane left/down/up/right | geometry + `focus_block` | repeat |
@@ -138,7 +144,10 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 | | `z` | zoom / unzoom | `zoom_block` | |
 | | `n` | rename pane (asks) | `set_block_label` | |
 | | `c` | clear pane | `block.method` `clear` | |
-| | `f` | float this pane | `float_block` | |
+| | `f` | float this pane, at the bounds new floats get | `float_block` | |
+| | `t` | move to a new tab: the pane goes into a new window beside a shell, which then closes | `new_window`, `move_block`, `block.close` | |
+| | `e` | swap with the largest pane (nothing when it is one of the largest) | `swap_blocks` | |
+| | `u` | unfloat: move a float back into the tab beside the largest pane | `move_block` | |
 | | `h` `j` `k` `l` | resize | `resize_pane` | repeat |
 | sessions | `n` | new session (asks a name), then show it | `session.create` + app `session.select` | |
 | | `h` | new session on a host (the app's host picker, which shows it) | app `session.new.on_host` via `rex -C … do` | closes |
@@ -150,14 +159,42 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 | | `r` | rename tab (asks) | `set_window_label` | |
 | | `x` | close tab | `close_window` | |
 | | `<` / `>` | move tab back / forward | `move_window` | repeat |
+| | `w` | move tab to a new app window | app `client.tab.move_to_new_window` via `rex -C … do` | closes |
 | | `1`–`9` | go to tab N | `focus_window` | closes |
 | floats | `n` | new floating shell in target's cwd | `new_layer` | |
-| | `p` | float this pane | `float_block` | |
+| | `p` | float this pane, at the bounds new floats get | `float_block` | |
+| | `r` | raise this float, the overlay stays on top | `raise_layer` | repeat |
+| | `o` | lower this float | `lower_layer` | repeat |
+| | `-` | minimize this float, or restore it when minimized | `set_layer_state` | |
+| | `x` | close this float and every block in it | `close_layer` | |
+| | `s` `c` `l` | size this float small (0.3, 0.3, 0.4, 0.4), centered (0.15, 0.15, 0.7, 0.7) or large (0.05, 0.05, 0.9, 0.9) | `resize_layer` | |
 | | `m` | minimize every float of the tab (not the overlay) | `set_layer_state` | |
 | | `1`–`9` | show float N of the tab (minimized ones too) | `set_layer_state` normal + focus | |
 
 Every layer: `esc` clears the filter, else goes back, else closes; `⌫` back;
 `ctrl+c` close; `/` filter; `↑ ↓ pgup pgdn ctrl+d ctrl+u` scroll.
+
+"This float" in the floats layer is the float holding the target; on a tiled
+pane those actions say so and do nothing. Unfloat (panes `u`) and the float
+actions never touch the overlay's own float.
+
+Hosts: `c` and `d` open the host picker: the hosts the places navigatr reads
+(`DZ_HOSTS_FILE`, else `rex hosts list`), read when it opens. A row is the
+host's label, then its endpoint dimmed. `/` filters by label or endpoint,
+`enter` or a tap picks the row (the app acts on the label), `esc` goes back to
+the layer. Nothing runs until a row is picked. No hosts says `no hosts`; a list
+that cannot be read shows its error on the message line; an error from the app
+shows there too, with the picker open. `f` asks the app for the port (the
+overlay closes).
+
+Config reload (`c` `r`) calls `server.config_reload`, as `rex config reload`
+does. A clean reload says `config reloaded` on the message line in the info
+colour and the overlay stays open; the next key clears the note. A problem in
+the config file is an error on the message line, the overlay stays open too.
+
+Not in the table: detaching a pane (`session.detach_block`). A detached block
+is in no window, so the overlay has no target to bring it back with; it stays
+out of the layers until a way to pick it exists.
 
 "The target's cwd" is `block.method` `process` → `foreground.cwd`
 (fall back to `child.cwd`, then nothing). If that call fails, the action still
@@ -215,7 +252,7 @@ wheel).
   on the root a layer row opens the layer, the `places` and `agents` rows open
   their navigatr, and a tool row toggles the tool's
   float (the split stays on the shifted key); in a layer it runs the item
-  (asking first if the item asks).
+  (asking first if the item asks); a row of the host picker picks that host.
 - The wheel scrolls the list a row at a time.
 - The footer's parts are clickable and do what their key does (`esc back` /
   `esc close`, `⌫ back`, `/ filter`, `ctrl+c close`).
@@ -247,7 +284,8 @@ list scrolls.
 
 Colours come from a palette (`internal/theme`), by role: key, accent (the
 target's underline and the breadcrumb), heading, text, dim (hints and
-footer), border (the frame), error (the message line), base (the float's
+footer), border (the frame), error (the message line), info (a note on the
+message line, such as config reloaded), base (the float's
 background), and the agent states (the state symbol: blocked, error, working,
 done, idle). The UI asks a role, never a colour.
 

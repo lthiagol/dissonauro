@@ -41,6 +41,9 @@ func TestPalettesHaveEveryRole(t *testing.T) {
 			}
 		}
 	}
+	if Macchiato.Info != "#a6da95" || Terminal.Info != "2" {
+		t.Errorf("info is not Macchiato green or terminal green: %q %q", Macchiato.Info, Terminal.Info)
+	}
 	if Macchiato.Key != "#c6a0f6" || Macchiato.Base != "#24273a" || Macchiato.Dim != "#6e738d" || Macchiato.Blocked != "#ed8796" {
 		t.Errorf("macchiato roles are not the Catppuccin ones: %+v", Macchiato)
 	}

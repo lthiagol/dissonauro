@@ -28,3 +28,24 @@ per check: what to do, then what to expect.
 - Press `?` in the root: a list of every binding, under headings `Actions`, `Managr` and the other categories; the Managr row reads `⌃A  dz_overlay  Managr  (…/init.lua:…)`.
 - In the `?` list, type `/` then `cmd`: only the `⌘` rows stay; `esc` clears the filter, `esc` again goes back to the root.
 - Tap a row in the `?` list: nothing happens, and the list stays open.
+
+## Coverage pass (u15)
+
+Rows marked "app action, not checked in a sandbox" name app actions taken from the brief: their arguments are unverified until a device run.
+
+- Panes `t` on a pane in a tab with other panes: the pane opens in a new tab and the old tab keeps the rest; the new tab holds that one pane, no empty shell.
+- Panes `e` on a small pane beside a large one: the two swap places and the moved pane keeps focus. Press `e` on the large pane: nothing changes.
+- Float a pane (panes `f`), then panes `u`: the pane returns to the tab, beside the largest pane.
+- Floats `r` then `o` on a float: it moves up and down the stack, and the overlay stays on top after `r`.
+- Floats `s`, then `c`, then `l` on a float: it becomes small, centered, then large.
+- Floats `-` on a float: it minimizes; `f` then `1` brings it back.
+- Floats `x` on a float: the float and its shell close.
+- Floats `x` or `-` on a tiled pane: the message line says the pane is not in a float.
+- Tabs `w`: the tab opens in a new window of the app (app action `client.tab.move_to_new_window`, no arguments assumed; an error line names what it wants).
+- Hosts `c`: a picker lists the hosts, each as its label then its endpoint dimmed; type `/` and a part of a name, only that host stays; enter on a row: the app connects it and the overlay closes (app action `client.host.connect`).
+- Hosts `c` with a tap on a row: the same as enter, the app connects that host.
+- Hosts `d`, the same picker: the app disconnects the picked host (app action `client.host.disconnect`).
+- Hosts `c` with no hosts in the list: the picker says `no hosts`; esc goes back to the hosts layer.
+- Hosts `f`: the app asks which port to forward and the overlay closes (app action `client.host.forward_port`).
+- Config `r` with a good config: the message line says `config reloaded` in green and the overlay stays open; any key clears it.
+- Config `r` with a broken init.lua: the message line shows `config: …` in red and the overlay stays open.

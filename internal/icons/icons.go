@@ -43,6 +43,8 @@ var Nerd = Set{
 	"sessions":   "",          // nf-fa-desktop
 	"tabs":       "\U000f04e9", // nf-md-tab
 	"floats":     "",          // nf-fa-clone
+	"hosts":      "\uf233",     // nf-fa-server
+	"config":     "\uf013",     // nf-fa-cog
 	// tools
 	"lazygit":    "", // nf-dev-git
 	"btop":       "", // nf-fa-tachometer
@@ -66,6 +68,7 @@ var Nerd = Set{
 // Plain is the UTF-8 set: only the agent states have a symbol.
 var Plain = Set{
 	"places": "", "agents": "", "navigation": "", "panes": "", "sessions": "", "tabs": "", "floats": "",
+	"hosts": "", "config": "",
 	"lazygit": "", "btop": "", "yazi": "", "hunk": "", "lazydocker": "",
 	Server: "", Sess: "", Tab: "", Pane: "", Float: "",
 	Blocked: "◉",
