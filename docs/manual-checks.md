@@ -105,3 +105,20 @@ Rows marked "app action, not checked in a sandbox" name app actions taken from t
 - Config `r` with a good init.lua: `config reloaded` shows across the strip; tap it: the note clears and nothing runs (no layer opens, no split under it).
 - Put `style` back to `"panel"` (or remove it) and reload: the framed panel is back, at its own size.
 - On the Mac the bar sits at the bottom of the tab and the panel in the middle, as on the iPhone.
+
+## Agent alerts (u21)
+
+- On the Mac, run `dissonauro watch --start` in a shell (or the overlay's `w` row): the root's `agent alerts` row reads `on`; `dissonauro watch --status` says `on (pid N)`.
+- With an app showing the session, a pane whose agent turns blocked: its tab shows an unread mark in the app's tab bar.
+- The same pane: a small float at the bottom right of the session's window reads `◉ <title> is blocked · enter go · esc dismiss`.
+- Type in another pane while the float shows: the keys go to that pane, the float does not take the keyboard.
+- Tap the float's line with one alert waiting: the app goes to the blocked pane, and the float closes.
+- Two agents turn blocked while one float is open: the line reads `(+1)`; tapping it goes to the older pane, and the float stays open on the second alert (`◉ <title> is blocked`, no `(+N)`), not focused.
+- Tap the float again: the app goes to the second pane, and the float closes.
+- With `setup{ icons = "plain" }` the float's symbol is `◉`; with the default it is the Nerd Font glyph for blocked, as in the overlay's rows.
+- With `setup{ theme = "terminal" }` the float has the terminal's own background; with the default it is painted in the Macchiato base colour across its whole width, as the overlay is.
+- With the watcher running, the Rex app's session list on each device shows no watcher session: the watcher runs in the background, not as a session.
+- Close the overlay (`ctrl+c`) with the watcher on: a pane that then turns blocked still opens the alert float.
+- On a keyboard, press `esc` in the float: it closes, and a later alert opens a float again.
+- In the overlay, tap the `agent alerts` row: the message line says `agent alerts off`, the row reads `off`; tap it again: `agent alerts on`.
+- Turn the watcher off, block an agent: no float opens and no tab is marked.

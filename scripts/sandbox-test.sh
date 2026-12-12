@@ -12,7 +12,10 @@
 # too, a session starts from a layout of the layouts file and is saved as
 # one, and hosts sync copies the hosts list to two other servers, from a hosts
 # file and from this server's own list (which names itself), and the bar style
-# opens along the bottom of the tab, its navigatr moves it to the panel and back.
+# opens along the bottom of the tab, its navigatr moves it to the panel and back,
+# and agent alerts: a watcher started from the command line runs once, a pane that
+# turns blocked opens the alert float (esc dismisses it), and the overlay's w row
+# stops and starts it.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -31,7 +34,9 @@ XB=(-S "unix://$sockb")
 sockc="$dir/c.sock"
 XC=(-S "unix://$sockc")
 pid= pidb= pidc=
-cleanup() { [ -n "$pid" ] && kill "$pid" 2>/dev/null; [ -n "$pidb" ] && kill "$pidb" 2>/dev/null; [ -n "$pidc" ] && kill "$pidc" 2>/dev/null; wait 2>/dev/null; rm -rf "$dir"; }
+# The watcher runs outside Rex, so the trap stops it itself: --stop signals only
+# the pid its lock names, and only when that is a dissonauro watch.
+cleanup() { [ -x "$dir/bin/dissonauro" ] && DZ_STATE_DIR="$dir/last" "$dir/bin/dissonauro" watch --stop >/dev/null 2>&1; [ -n "$pid" ] && kill "$pid" 2>/dev/null; [ -n "$pidb" ] && kill "$pidb" 2>/dev/null; [ -n "$pidc" ] && kill "$pidc" 2>/dev/null; wait 2>/dev/null; rm -rf "$dir"; }
 trap cleanup EXIT
 
 # The overlay block runs through the login shell, whose /etc/profile resets
@@ -666,5 +671,62 @@ check "B's entry for this server reaches it" \
 check "a second sync from this server's list is already in sync" \
   "$("$dir/bin/dissonauro" hosts sync | paste -sd'|' -)" \
   "box: already in sync|c: already in sync|self: this server"
+
+echo "agent alerts: the watcher, its alert float, and the overlay's w row"
+# The watcher shares the overlay's state dir here (DZ_STATE_DIR=$dir/last), as
+# it does on a real server, so the w row sees the watcher started from the shell.
+export DZ_STATE_DIR="$dir/last"
+alerts_state() { "$dir/bin/dissonauro" watch --status | awk '{print $1}'; }
+# The watcher is a background process, found by its command line.
+watchers() { pgrep -f "dissonauro watch --state-dir $dir/last" | wc -l | tr -d ' '; }
+check "the watcher is off at the start" "$(alerts_state)" "off"
+check "watch --start turns it on" "$("$dir/bin/dissonauro" watch --start --icons plain)" "agent alerts on"
+check "a second watch --start leaves it on" "$("$dir/bin/dissonauro" watch --start)" "agent alerts on"
+check "exactly one watcher process" "$(watchers)" "1"
+check "the status names that process, as the lock does" \
+  "$("$dir/bin/dissonauro" watch --status)" "on (pid $(pgrep -f "dissonauro watch --state-dir $dir/last"))"
+check "the watcher is not a Rex session" "$(rex "${X[@]}" session ls | awk '$1 == "dz-watch"' | wc -l | tr -d ' ')" "0"
+check "its log says it is on" "$(grep -qF 'agent alerts on' "$dir/last/watch.log" && echo yes || echo no)" "yes"
+al=$(rex "${X[@]}" new alerted --json | jq -r .session_id)
+alb=$(rex "${X[@]}" block ls -s "$al" --json | jq -r '.blocks[0].block_id')
+# Working, then blocked: the change into blocked is what alerts.
+printf '#!/bin/sh\nprintf "\\033]7501;state=working:app=dzdemo\\007"\nsleep 1\nprintf "\\033]7501;state=blocked:app=dzdemo\\007"\nsleep 60\n' > "$dir/alert.sh"
+chmod +x "$dir/alert.sh"
+rex "${X[@]}" send -b "$alb" "$dir/alert.sh" >/dev/null
+rex "${X[@]}" send-key -b "$alb" enter >/dev/null
+alert_block() { rex "${X[@]}" api call -s "$al" session.view | jq -r '[.windows[].layers[] | select(.kind != "tiled") | .blocks[] | select(.label == "dz:alert") | .block_id] | first // ""'; }
+alert_floats() { rex "${X[@]}" api call -s "$al" session.view | jq '[.windows[].layers[] | select(.kind != "tiled") | .blocks[] | select(.label == "dz:alert")] | length'; }
+wait_for 10 alert_floats 1 && ok "a pane that turns blocked opens the alert float" || bad "no alert float: $(alert_floats)"
+check "the alert float is in the session's active window" \
+  "$(rex "${X[@]}" api call -s "$al" session.view | jq -r '.active_window_id as $a | [.windows[] | select(any(.layers[]; .kind != "tiled" and any(.blocks[]; .label == "dz:alert"))) | .window_id == $a] | first')" "true"
+ab=$(alert_block)
+# The pane has no title, so the float names it by its app.
+shows_alert() { rex "${X[@]}" block capture -b "$ab" --unwrap 2>/dev/null | grep -qF "dzdemo is blocked" && echo yes || echo no; }
+wait_for 5 shows_alert yes && ok "the float names the blocked pane" || bad "the float: $(rex "${X[@]}" block capture -b "$ab" --unwrap 2>/dev/null)"
+# The watcher was started with --icons plain, so the float draws the plain symbol.
+shows_plain() { rex "${X[@]}" block capture -b "$ab" --unwrap 2>/dev/null | grep -qF "◉ dzdemo is blocked" && echo yes || echo no; }
+check "the float draws with the icons the watcher was started with" "$(shows_plain)" yes
+check "its queue holds the pane" "$(jq -r '.[0].state' "$dir/last/alerts/"session_*.json)" "blocked"
+rex "${X[@]}" send-key -b "$ab" esc >/dev/null
+wait_for 5 alert_floats 0 && ok "esc closes the alert float" || bad "esc leaves the float: $(alert_floats)"
+check "esc empties the queue" "$(ls "$dir/last/alerts/" | grep -c 'json$' || true)" "0"
+
+# The w row of the root: it stops the watcher and starts it again, and says so.
+open_overlay
+rex "${X[@]}" send -b "$ob" w >/dev/null
+wait_for 5 alerts_state off && ok "w turns the watcher off" || bad "w leaves the watcher on"
+off_note() { screen | grep -qF 'agent alerts off' && echo yes || echo no; }
+wait_for 5 off_note yes && ok "w says so on the message line" || bad "w says nothing: $(screen)"
+rex "${X[@]}" send -b "$ob" w >/dev/null
+wait_for 5 alerts_state on && ok "w turns it on again" || bad "w leaves the watcher off"
+rex "${X[@]}" send -b "$ob" j >/dev/null
+places_alerted() { shows alerted; }
+wait_for 5 places_alerted yes && ok "places lists the session beside the watcher" || bad "places does not list it: $(screen)"
+rex "${X[@]}" send-key -b "$ob" esc >/dev/null
+rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null
+wait_for 5 overlays 0 || bad "ctrl+c leaves the overlay open"
+check "watch --stop turns it off" "$("$dir/bin/dissonauro" watch --stop)" "agent alerts off"
+wait_for 5 watchers 0 && ok "and the watcher process is gone" || bad "the watcher still runs: $(watchers)"
+unset DZ_STATE_DIR
 
 exit $fail

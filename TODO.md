@@ -78,14 +78,11 @@ with their layouts. Maybe "save this session as a layout" too.
   and shown, never closed (label `dz:scratch`), like zellij's floating panes.
 - Possible replacement for `last.json`: Rex's `focus_history.reverse` (not used yet).
 
-## Bar style and agent alerts
+## Bar style
 
 - **Bar:** `setup{ style = "panel" | "bar" }`. The bar is a thin float at the
   bottom showing the next keys, zellij's status bar, so the screen stays
   visible.
-- **Agent alerts:** a watcher on the server following `rex events` that
-  notifies (flash, bell, or a small float) when an agent turns blocked. Runs
-  apart from the overlay; the largest item here.
 
 ## Later
 

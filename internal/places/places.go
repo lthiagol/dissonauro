@@ -19,6 +19,11 @@ import (
 // OverlayLabel is the overlay's own block label; it is never listed.
 const OverlayLabel = "dz:overlay"
 
+// HiddenPrefix starts the label of the sessions the overlay's own tools run in
+// (update's dz-update-…). They are not listed: not in the navigatrs, the search
+// or the session counts.
+const HiddenPrefix = "dz-"
+
 // Parallel is how many calls run at once on one server.
 const Parallel = 8
 
@@ -109,6 +114,13 @@ func Read(c rex.Client, h Host, self string) Server {
 		s.Unreachable, s.Err = true, err.Error()
 		return s
 	}
+	shown := list.Sessions[:0]
+	for _, ls := range list.Sessions {
+		if !strings.HasPrefix(ls.Label, HiddenPrefix) {
+			shown = append(shown, ls)
+		}
+	}
+	list.Sessions = shown
 	s.Sessions = make([]Session, len(list.Sessions))
 	views := make([]*view.View, len(list.Sessions))
 	sem := make(chan struct{}, Parallel)

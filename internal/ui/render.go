@@ -103,6 +103,9 @@ func (m *Model) sections() []section {
 	tools := m.root.Tools
 	for i := 0; i < len(tools); i++ {
 		r := row{key: tools[i].Key, label: icons.Prefix(tools[i].Desc) + tools[i].Desc}
+		if tools[i].Hint != nil {
+			r.hint = tools[i].Hint()
+		}
 		// A tool and its split variant share a row, as in managr.
 		if i+1 < len(tools) && tools[i+1].Desc == tools[i].Desc+" in a split" {
 			r.hint = tools[i+1].Key + " in a split"

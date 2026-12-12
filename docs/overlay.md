@@ -124,6 +124,7 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 | | `/` | search: every action of every layer and tool, and every pane, in one ranked list; `enter` / tap runs an action or jumps to a pane | see Search | |
 | | `tab` | last place: back to the pane the last move left, on any server (see Last place); also a `go to` row | `Jump`, as the navigatrs do | closes |
 | | `` ` `` | scratch float: toggle the tab's shell float (see Scratch float); also a `tools` row | `new_layer`, `set_layer_state` | closes |
+| | `w` | agent alerts, on or off (see Agent alerts); a `tools` row whose hint says which | `watch --start` / `--stop` (the watcher's background process) | repeat |
 | | `n` | navigation layer | | |
 | | `p` | panes layer | | |
 | | `s` | sessions layer (managr's "workspaces") | | |
@@ -269,6 +270,74 @@ in the target's cwd, at bounds `{0.1, 0.1, 0.8, 0.8}`:
 The root's `tools` section has a `` ` `` row, `scratch`, that does the same.
 
 The overlay never closes it: a shell that exits is for the shell to close.
+
+### Agent alerts
+
+`dissonauro watch` on a server tells you when an agent turns blocked. A
+watcher follows `rex events --all --json`; when a pane's program status (OSC
+7501, the agents navigatr's state) changes into a watched state, it does two
+things:
+
+- **The tab is unread** in the app that shows the session: `rex -C <app> do
+  client.tab.unread block_id=<pane>`. No app shows the session: nothing is
+  marked, and that is not an error. A failed mark is logged on the watcher's
+  session.
+- **An alert float** `dz:alert` opens in the session's active window, small at
+  the bottom right, not focused (the keyboard stays where it was; tap it to go
+  to it). One line: `◉ <title> is blocked · enter go · esc dismiss`, the
+  state's symbol from the overlay's icon set, the pane's title (else its app).
+  `enter` jumps to the pane the way the navigatrs do (`Jump`) and takes that
+  alert off the queue; `esc` dismisses every alert of the session and closes
+  the float. An alert that arrives while the float is open joins its queue,
+  shown as `(+N)`. A session has at most one alert float. When enter jumps with
+  alerts still queued, the float stays open in its window on the next one and
+  does not take the keyboard back; it closes when the queue is empty. The float
+  draws with the overlay's palette, painted with its base colour as the overlay
+  is.
+
+The alerts are the changes, not the states: a pane alerts once when it turns
+blocked, again only after it has turned into another state, and a repeat of
+blocked alerts nothing. Only transitions after the watcher started alert, so a
+pane already blocked when it starts is not announced. The watched states are
+`blocked` by default; `dissonauro watch --on blocked,done` (any of blocked,
+error, working, done, idle).
+
+- **Running it.** `dissonauro watch --start` starts the watcher on this server
+  as a background process in a session of its own, with no terminal, so it is
+  not a Rex session and shows in no app. It keeps the server's `REX_SERVER`
+  (idempotent: a watcher that runs is left alone). Its stdout and stderr are
+  appended to `watch.log` in the state dir; a log over 1 MiB is emptied at the
+  next start. `--stop` sends SIGTERM to the pid the lock file names, and only
+  when that pid is a `dissonauro watch` (anything else is refused, never
+  signalled), then waits up to 3 s for the lock to free. `--status` says `on (pid N)`
+  or `off`. The root's `w` row starts and stops it and shows the
+  state. `dissonauro watch` alone runs it in the foreground, for a terminal of
+  your own; SIGTERM ends it, as it ends the `rex events` it follows.
+- **Look.** The overlay starts the watcher with its own theme and icon set
+  (`--theme T --icons I`, the names the overlay runs with), the watcher passes
+  them to each alert float, and the float draws with them. `dissonauro watch`
+  and `dissonauro alert` take the same flags (else `DZ_THEME`, `DZ_ICONS`, then
+  macchiato and nerd).
+- **Hidden.** Update's `dz-update-…` sessions are not listed by the navigatrs,
+  the search or the session counts (docs/navigatrs.md, "Where the data
+  comes from"). The watcher has no session to hide.
+- **One per server.** The watcher holds a lock file (`watch.lock`) in the
+  state dir (where `last.json` is), and writes its pid into it, so a second
+  one exits with "already on". The row reads the lock too: a watcher that died
+  leaves it `off`.
+- **Queues.** Each session's queued alerts are one file in `alerts/` of the
+  state dir. The watcher adds to it and the float takes from it; both hold a
+  lock file beside it.
+- **Other servers.** A watcher follows its own server's events only. Start one
+  on each server whose agents should alert.
+- **Rex.** The watcher's calls go to the server it runs on (`REX_SERVER` when
+  set, the default otherwise). Each call gives up after 3 s, and every call
+  ends at SIGTERM, so a server that stops answering does not hold the watcher
+  up. If `rex events` stops (the server went away), it waits five seconds and
+  follows again; each failure while the server stays away doubles the wait, up
+  to a minute. The server is back once a run of `rex events` lasts five
+  seconds. `watch.log` gets the first failure, the recovery, and one line an
+  hour while the server is still away: not one line per try.
 
 ## Filters
 
@@ -449,7 +518,7 @@ Every symbol comes from `internal/icons`, one table with each glyph's nf- name.
 ## Code layout
 
 ```
-cmd/dissonauro/main.go       subcommands: overlay --target B [--icons nerd|plain] [--theme macchiato|terminal] ; version
+cmd/dissonauro/main.go       subcommands: overlay --target B [--icons nerd|plain] [--theme macchiato|terminal] ; watch [--on …] [--theme T] [--icons I] [--start|--stop|--status] ; alert (the float) [--theme T] [--icons I] ; version
 internal/rex/                Client interface + CLI implementation (exec `rex`)
 internal/view/               session.view types, tree walk, geometry (neighbour, split around a block)
 internal/actions/            one func per action, over rex.Client; returns what the UI does next
@@ -461,6 +530,8 @@ internal/places/             reads every server into servers › sessions › ta
 internal/icons/              every symbol drawn, one table, two sets (Nerd, Plain)
 internal/history/            the last two places the overlay moved between (tab), one file on the server
 internal/layouts/            the layouts file: named session templates, read, checked and written
+internal/watch/              agent alerts: follows rex events, the transitions, the queues, the lock, the watcher's session
+internal/alert/              the alert float: one line for the oldest alert of its session
 internal/theme/              every colour drawn, one table by role, two palettes (Macchiato, Terminal)
 ```
 

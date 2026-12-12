@@ -52,6 +52,9 @@ type Ctx struct {
 	StateDir string
 	// LayoutsFile is the layouts file (layouts.go); empty means none.
 	LayoutsFile string
+	// Alerts is the agent alerts watcher of this server (alerts.go); nil when
+	// the overlay has none.
+	Alerts Alerts
 }
 
 // Func is an action. input is what the user typed when the item asks for it.

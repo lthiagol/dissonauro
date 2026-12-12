@@ -41,6 +41,8 @@ type CLI struct {
 	Server string
 	// Timeout, when set, kills a call that takes longer.
 	Timeout time.Duration
+	// Ctx, when set, kills a call when it is done (the watcher's SIGTERM).
+	Ctx context.Context
 	// NoAutostart runs every call with --autostart=false, so a call never
 	// starts a server: a stopped one is an error. At does not carry it, so
 	// calls on other servers keep rex's default.
@@ -107,7 +109,10 @@ func (c *CLI) run(argv []string) ([]byte, error) {
 	if c.NoAutostart {
 		argv = append([]string{"--autostart=false"}, argv...)
 	}
-	ctx := context.Background()
+	ctx := c.Ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if c.Timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, c.Timeout)
@@ -119,6 +124,9 @@ func (c *CLI) run(argv []string) ([]byte, error) {
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
 			return nil, fmt.Errorf("no answer within %v", c.Timeout)
+		}
+		if ctx.Err() == context.Canceled {
+			return nil, errors.New("stopped")
 		}
 		if msg := OneLine(stderr.String()); msg != "" {
 			return nil, errors.New(msg)

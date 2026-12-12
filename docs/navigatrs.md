@@ -16,7 +16,10 @@ The overlay runs on the server that holds the target. It reads:
   called. `DZ_HOSTS_FILE` (`label endpoint` lines, `-S <endpoint>`) replaces
   that list, as for `update --all`; reuse that code. Tests use it: the hosts
   list is the user's own and is never written.
-- **Per server:** `session.list` → for each session `session.view` (windows,
+- **Per server:** `session.list` (sessions labelled `dz-…` are the overlay's
+  own, update's `dz-update-…`, and are not listed:
+  not in places, agents, the search, the session counts or the `1`–`9`
+  numbers) → for each session `session.view` (windows,
   their labels and order, layers, blocks, `active_window_id`,
   `focused_block_id`) → for each block in it, two `block.method` calls:
   `program_status` (`records[]`: `state` working/blocked/done/idle/error,

@@ -200,3 +200,37 @@ func TestJoinNotes(t *testing.T) {
 		}
 	}
 }
+
+func TestParseStates(t *testing.T) {
+	got, err := parseStates("blocked, done")
+	if err != nil || len(got) != 2 || got[0] != "blocked" || got[1] != "done" {
+		t.Errorf("states %v, err %v", got, err)
+	}
+	if _, err := parseStates("blocked,sleeping"); err == nil {
+		t.Errorf("an unknown state was taken")
+	}
+}
+
+func TestPick(t *testing.T) {
+	cases := []struct{ flag, env, want string }{
+		{"plain", "nerd", "plain"},
+		{"", "terminal", "terminal"},
+		{"", "", "macchiato"},
+	}
+	for _, c := range cases {
+		if got := pick(c.flag, c.env, "macchiato"); got != c.want {
+			t.Errorf("pick(%q, %q): %q, want %q", c.flag, c.env, got, c.want)
+		}
+	}
+}
+
+// The watcher the overlay controls draws its alert floats with the overlay's look.
+func TestAlertControlCarriesTheLook(t *testing.T) {
+	c, err := alertControl(t.TempDir(), "terminal", "plain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Theme != "terminal" || c.Icons != "plain" {
+		t.Errorf("control look %q %q, want terminal plain", c.Theme, c.Icons)
+	}
+}

@@ -128,14 +128,33 @@ func TestToolsFollowThePath(t *testing.T) {
 	if a := ts[1].Argv; len(a) != 2 || a[0] != "hunk" || a[1] != "diff" {
 		t.Errorf("hunk argv %v", a)
 	}
-	r := NewRoot(ts)
+	r := NewRoot(ts, nil)
 	keys := ""
 	for _, it := range r.Tools {
 		keys += it.Key
 	}
-	// The scratch float comes first, before the tools.
-	if keys != "`lLhH" || len(r.Layers) != 7 {
+	// The scratch float comes first, before the tools; the alerts row last.
+	if keys != "`lLhHw" || len(r.Layers) != 7 {
 		t.Errorf("root tools %q, %d layers", keys, len(r.Layers))
+	}
+}
+
+func TestAlertsRowShowsOnOff(t *testing.T) {
+	on := true
+	r := NewRoot(nil, func() bool { return on })
+	row := r.Tools[len(r.Tools)-1]
+	if row.Key != "w" || !row.Repeat || row.Run == nil {
+		t.Fatalf("alerts row %+v", row)
+	}
+	if got := row.Hint(); got != "on" {
+		t.Errorf("hint %q, want on", got)
+	}
+	on = false
+	if got := row.Hint(); got != "off" {
+		t.Errorf("hint %q, want off", got)
+	}
+	if r := NewRoot(nil, nil); r.Tools[len(r.Tools)-1].Hint != nil {
+		t.Errorf("no hint wanted without a state")
 	}
 }
 

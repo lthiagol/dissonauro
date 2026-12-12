@@ -83,6 +83,16 @@ make test        # runs the launcher and the overlay in a throwaway Rex server,
 
 On touch devices, tap a row to run it (Rex passes taps as mouse events).
 
+## Agent alerts
+
+`dissonauro watch --start` runs a watcher on this server, in the background
+(its output goes to `watch.log` in the state dir), that marks a pane's tab
+unread in the app, and opens a small `dz:alert` float, when an agent turns
+blocked; `--stop` ends it, `--status` says whether it runs and its pid. `--on blocked,done` alerts on more states. The overlay's
+`w` row turns it on and off. Enter in the float goes to the pane (the float
+stays on while more alerts wait), esc dismisses, and the float uses the
+overlay's theme and icons (`docs/overlay.md`, "Agent alerts").
+
 ## Configure
 
 ```lua

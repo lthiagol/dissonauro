@@ -35,6 +35,9 @@ const (
 type Item struct {
 	Key  string
 	Desc string
+	// Hint, when set, is the row's hint, read each time the row is drawn (the
+	// agent alerts row shows on or off).
+	Hint func() string
 	// Section is the heading the item is grouped under in its layer ("focus",
 	// "split"); items with the same section are drawn together, in order.
 	Section string
@@ -101,8 +104,9 @@ type Root struct {
 }
 
 // NewRoot builds the root from the layers and the available tools. The
-// scratch float is a tool of its own: it needs no program.
-func NewRoot(tools []Tool) Root {
+// scratch float is a tool of its own: it needs no program. on tells whether
+// the agent alerts run, for the alerts row's hint; nil leaves it without one.
+func NewRoot(tools []Tool, on func() bool) Root {
 	r := Root{Layers: All()}
 	r.Tools = append(r.Tools, Item{Key: "`", Desc: "scratch", Run: actions.ToggleScratch})
 	for _, t := range tools {
@@ -111,7 +115,19 @@ func NewRoot(tools []Tool) Root {
 			Item{Key: t.SplitKey, Desc: t.Name + " in a split", Run: actions.SplitTool(t.Argv)},
 		)
 	}
+	alerts := Item{Key: "w", Desc: "agent alerts", Repeat: true, Run: actions.ToggleAlerts}
+	if on != nil {
+		alerts.Hint = func() string { return onOff(on()) }
+	}
+	r.Tools = append(r.Tools, alerts)
 	return r
+}
+
+func onOff(on bool) string {
+	if on {
+		return "on"
+	}
+	return "off"
 }
 
 // digits are items 1–9 running f(n), in section.

@@ -37,7 +37,7 @@ func newModel(t *testing.T, w, h int) (*Model, *rex.Fake) {
 	}
 	f := rex.NewFake()
 	f.Responses["session.view"] = string(raw)
-	m := New(&actions.Ctx{Client: f, Target: target, Self: self}, layers.NewRoot(layers.Tools(allTools)), v)
+	m := New(&actions.Ctx{Client: f, Target: target, Self: self}, layers.NewRoot(layers.Tools(allTools), nil), v)
 	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return m, f
 }
@@ -135,7 +135,7 @@ func TestRootShowsContextSectionsAndFooter(t *testing.T) {
 
 func TestToolsSectionHasOnlyScratchWithoutTools(t *testing.T) {
 	m, _ := newModel(t, 90, 30)
-	m.root = layers.NewRoot(nil)
+	m.root = layers.NewRoot(nil, nil)
 	has(t, m, "layers", "tools", "`  scratch")
 	lacks(t, m, "lazygit")
 }

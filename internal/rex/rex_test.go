@@ -1,6 +1,7 @@
 package rex
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -100,6 +101,22 @@ func TestNoAutostartArgv(t *testing.T) {
 	out, _ = (&CLI{Bin: bin, NoAutostart: true}).At("box", "").Call("hosts.list", nil)
 	if string(out) != "-S|box|api|call|hosts.list|" {
 		t.Fatalf("At: got %s", out)
+	}
+}
+
+// A call ends when its context is done, before its timeout: a watcher's
+// SIGTERM must not wait for a server that does not answer.
+func TestCallEndsWhenItsContextIsDone(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	c := &CLI{Bin: fakeRex(t, `exec sleep 10`), Ctx: ctx, Timeout: time.Minute}
+	time.AfterFunc(50*time.Millisecond, cancel)
+	start := time.Now()
+	_, err := c.Call("session.list", nil)
+	if err == nil || err.Error() != "session.list: stopped" {
+		t.Fatalf("got %v, want stopped", err)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("call took %v after its context was done", took)
 	}
 }
 

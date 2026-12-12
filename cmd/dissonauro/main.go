@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/lthiagol/dissonauro/internal/actions"
+	"github.com/lthiagol/dissonauro/internal/alert"
 	"github.com/lthiagol/dissonauro/internal/history"
 	"github.com/lthiagol/dissonauro/internal/hostsync"
 	"github.com/lthiagol/dissonauro/internal/icons"
@@ -29,6 +31,7 @@ import (
 	"github.com/lthiagol/dissonauro/internal/ui"
 	"github.com/lthiagol/dissonauro/internal/update"
 	"github.com/lthiagol/dissonauro/internal/view"
+	"github.com/lthiagol/dissonauro/internal/watch"
 )
 
 // version is set at build time with -ldflags "-X main.version=…".
@@ -40,6 +43,7 @@ const usage = `usage: dissonauro overlay --target BLOCK [--launcher-version V] [
        dissonauro update [--check] [--force] [--config-dir DIR] [--no-reload]
        dissonauro update --all [--check] [--force] [--hosts-file FILE]
        dissonauro hosts sync [--dry-run] [--prune] [--hosts-file FILE]
+       dissonauro watch [--on blocked,done] [--theme T] [--icons I] | --start | --stop | --status
        dissonauro version`
 
 func main() {
@@ -60,6 +64,10 @@ func main() {
 		os.Exit(runUpdate(os.Args[2:]))
 	case "hosts":
 		os.Exit(runHosts(os.Args[2:]))
+	case "watch":
+		os.Exit(runWatch(os.Args[2:]))
+	case "alert":
+		os.Exit(runAlert(os.Args[2:]))
 	default:
 		fmt.Fprintf(os.Stderr, "dissonauro: unknown subcommand %q\n%s\n", os.Args[1], usage)
 		os.Exit(2)
@@ -118,8 +126,14 @@ func overlay(args []string) int {
 	if err != nil {
 		return fail("dissonauro overlay: " + err.Error())
 	}
-	ctx := &actions.Ctx{Client: client, Target: *target, Self: os.Getenv("REX_BLOCK"), StateDir: stateDir, LayoutsFile: layoutsFile}
-	m := ui.New(ctx, layers.NewRoot(layers.Tools(exec.LookPath)), v)
+	// The alerts row starts and stops the watcher (docs/overlay.md, "Agent alerts");
+	// the watcher and its alert floats draw with the overlay's look.
+	alerts, err := alertControl(dir, pick(*themeFlag, os.Getenv("DZ_THEME"), defaultTheme), pick(*iconsFlag, os.Getenv("DZ_ICONS"), defaultIcons))
+	if err != nil {
+		return fail("dissonauro overlay: " + err.Error())
+	}
+	ctx := &actions.Ctx{Client: client, Target: *target, Self: os.Getenv("REX_BLOCK"), StateDir: stateDir, LayoutsFile: layoutsFile, Alerts: alerts}
+	m := ui.New(ctx, layers.NewRoot(layers.Tools(exec.LookPath), alerts.On), v)
 	m.Note(joinNotes(ui.VersionMismatch(*launcher, version), historyNote))
 	// The launcher sets DZ_PASSTHROUGH=ctrl+a when the leader is ctrl+a, so
 	// a ctrl+a pressed in the overlay reaches the target (docs/overlay.md).
@@ -162,28 +176,31 @@ func joinNotes(a, b string) string {
 	return a + "; " + b
 }
 
+// The look when neither the flag nor the environment names one.
+const (
+	defaultIcons = "nerd"
+	defaultTheme = "macchiato"
+)
+
 // useIcons chooses the icon set: the --icons flag, else DZ_ICONS, else nerd.
 func useIcons(flagValue, env string) error {
-	name := flagValue
-	if name == "" {
-		name = env
-	}
-	if name == "" {
-		name = "nerd"
-	}
-	return icons.Use(name)
+	return icons.Use(pick(flagValue, env, defaultIcons))
 }
 
 // useTheme chooses the palette: the --theme flag, else DZ_THEME, else macchiato.
 func useTheme(flagValue, env string) error {
-	name := flagValue
-	if name == "" {
-		name = env
+	return theme.Use(pick(flagValue, env, defaultTheme))
+}
+
+// pick is the flag's value, else the environment's, else def.
+func pick(flagValue, env, def string) string {
+	switch {
+	case flagValue != "":
+		return flagValue
+	case env != "":
+		return env
 	}
-	if name == "" {
-		name = "macchiato"
-	}
-	return theme.Use(name)
+	return def
 }
 
 // useStyle chooses the overlay style: the --style flag, else DZ_STYLE, else panel.
@@ -280,6 +297,168 @@ func runUpdate(args []string) int {
 	}
 	if err := update.Run(o); err != nil {
 		fmt.Fprintln(os.Stderr, "dissonauro update:", err)
+		return 1
+	}
+	return 0
+}
+
+// alertControl is the agent alerts watcher of this server, in the state dir
+// dir, drawing its alert floats with the look named (themeName, iconsName). It
+// runs this binary, so the path is the one running now; it reaches the same
+// server as this process, because it inherits REX_SERVER.
+func alertControl(dir, themeName, iconsName string) (*watch.Control, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return &watch.Control{Dir: dir, Exe: exe, Theme: themeName, Icons: iconsName}, nil
+}
+
+// runWatch runs the agent alerts watcher in the foreground (docs/overlay.md,
+// "Agent alerts"), or with --start, --stop or --status, controls the one the
+// server runs in the background.
+func runWatch(args []string) int {
+	fs := flag.NewFlagSet("watch", flag.ContinueOnError)
+	on := fs.String("on", "blocked", "states that alert, comma-separated: blocked, error, working, done, idle")
+	start := fs.Bool("start", false, "start the watcher on this server, unless it runs")
+	stop := fs.Bool("stop", false, "stop the watcher on this server")
+	status := fs.Bool("status", false, "say whether the watcher runs on this server")
+	stateDir := fs.String("state-dir", "", "the state dir (default: the overlay's)")
+	themeFlag := fs.String("theme", "", "palette of the alert floats: macchiato or terminal; else $DZ_THEME")
+	iconsFlag := fs.String("icons", "", "icon set of the alert floats: nerd or plain; else $DZ_ICONS")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	states, err := parseStates(*on)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "dissonauro watch:", err)
+		return 2
+	}
+	if err := useTheme(*themeFlag, os.Getenv("DZ_THEME")); err != nil {
+		fmt.Fprintln(os.Stderr, "dissonauro watch:", err)
+		return 2
+	}
+	if err := useIcons(*iconsFlag, os.Getenv("DZ_ICONS")); err != nil {
+		fmt.Fprintln(os.Stderr, "dissonauro watch:", err)
+		return 2
+	}
+	dir := *stateDir
+	if dir == "" {
+		if dir, err = history.DefaultDir(); err != nil {
+			fmt.Fprintln(os.Stderr, "dissonauro watch:", err)
+			return 1
+		}
+	}
+	c, err := alertControl(dir, pick(*themeFlag, os.Getenv("DZ_THEME"), defaultTheme), pick(*iconsFlag, os.Getenv("DZ_ICONS"), defaultIcons))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "dissonauro watch:", err)
+		return 1
+	}
+	c.States = states
+	switch {
+	case *start:
+		return watchResult(c.Start(), "agent alerts on", "dissonauro watch")
+	case *stop:
+		return watchResult(c.Stop(), "agent alerts off", "dissonauro watch")
+	case *status:
+		if !c.On() {
+			fmt.Println("off")
+		} else if pid := watch.Pid(dir); pid > 0 {
+			fmt.Printf("on (pid %d)\n", pid)
+		} else {
+			fmt.Println("on")
+		}
+		return 0
+	}
+	return watchForeground(dir, states, c.Theme, c.Icons)
+}
+
+// watchResult says what a control did, or its error, and returns the status.
+func watchResult(err error, said, cmd string) int {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, cmd+":", err)
+		return 1
+	}
+	fmt.Println(said)
+	return 0
+}
+
+// watchForeground is the watcher itself: it runs until it is signalled (SIGTERM,
+// as --stop sends). REX_SERVER, when it is set, is the server every call and the
+// events go to. Its alert floats draw with the look named (themeName, iconsName).
+func watchForeground(dir string, states []string, themeName, iconsName string) int {
+	exe, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "dissonauro watch:", err)
+		return 1
+	}
+	env := map[string]string{}
+	if s := os.Getenv("REX_SERVER"); s != "" {
+		env["REX_SERVER"] = s
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	n := &watch.Notifier{
+		Client: watch.Clients(ctx),
+		Dir:    dir,
+		Exe:    exe,
+		Env:    env,
+		Theme:  themeName,
+		Icons:  iconsName,
+		Log:    os.Stderr,
+	}
+	err = watch.Run(watch.RunOptions{Ctx: ctx, Dir: dir, States: states, Notifier: n, Log: os.Stderr})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "dissonauro watch:", err)
+		return 1
+	}
+	return 0
+}
+
+// parseStates reads --on: the states that alert, each one a known state.
+func parseStates(s string) ([]string, error) {
+	known := map[string]bool{"working": true, "blocked": true, "done": true, "idle": true, "error": true}
+	var out []string
+	for _, f := range strings.Split(s, ",") {
+		f = strings.TrimSpace(f)
+		if !known[f] {
+			return nil, fmt.Errorf("unknown state %q (want blocked, error, working, done or idle)", f)
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// runAlert is the alert float (watch.Notifier): the oldest alert of its
+// session, with enter to go to it and esc to dismiss. It runs in the float's
+// own block, so REX_BLOCK is the float.
+func runAlert(args []string) int {
+	fs := flag.NewFlagSet("alert", flag.ContinueOnError)
+	session := fs.String("session", "", "the session whose alerts it shows")
+	stateDir := fs.String("state-dir", "", "the state dir of the queues")
+	themeFlag := fs.String("theme", "", "palette: macchiato or terminal; else $DZ_THEME")
+	iconsFlag := fs.String("icons", "", "icon set: nerd or plain; else $DZ_ICONS")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	self := os.Getenv("REX_BLOCK")
+	if *session == "" || *stateDir == "" || self == "" {
+		return fail("dissonauro alert: --session, --state-dir and REX_BLOCK are required")
+	}
+	// The look is the watcher's, passed on by the watcher (watch.Notifier).
+	if err := useTheme(*themeFlag, os.Getenv("DZ_THEME")); err != nil {
+		return fail("dissonauro alert: " + err.Error())
+	}
+	if err := useIcons(*iconsFlag, os.Getenv("DZ_ICONS")); err != nil {
+		return fail("dissonauro alert: " + err.Error())
+	}
+	ctx := &actions.Ctx{Client: rex.NewCLI(self), Target: self, Self: self, StateDir: *stateDir}
+	m, err := alert.New(ctx, *stateDir, *session)
+	if err != nil {
+		return fail("dissonauro alert: " + err.Error())
+	}
+	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "dissonauro:", err)
 		return 1
 	}
 	return 0

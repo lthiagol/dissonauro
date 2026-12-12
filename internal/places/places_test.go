@@ -112,6 +112,22 @@ func TestReadMultiServerAndUnreachable(t *testing.T) {
 	}
 }
 
+// The overlay's own sessions (dz-update-…) are not listed, so the
+// navigatrs, the search and the session counts skip them.
+func TestReadHidesTheOverlaysOwnSessions(t *testing.T) {
+	f := server([][2]string{{"s1", "work"}, {"w1", "dz-watch"}, {"u1", "dz-update-12-ab"}},
+		map[string]string{"s1": viewA}, nil, nil)
+	s := Read(f, Host{Label: LocalLabel}, "ov")
+	if len(s.Sessions) != 1 || s.Sessions[0].ID != "s1" {
+		t.Fatalf("sessions %+v, want only work", s.Sessions)
+	}
+	for _, c := range f.Calls {
+		if c.Method == "session.view" && c.Session != "s1" {
+			t.Errorf("read the hidden session %q", c.Session)
+		}
+	}
+}
+
 // A host with no endpoint is not called: it is a server saying it has none.
 func TestReadNoEndpoint(t *testing.T) {
 	f := rex.NewFake()
