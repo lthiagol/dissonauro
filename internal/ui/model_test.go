@@ -133,11 +133,11 @@ func TestRootShowsContextSectionsAndFooter(t *testing.T) {
 	}
 }
 
-func TestToolsSectionGoesWithoutTools(t *testing.T) {
+func TestToolsSectionHasOnlyScratchWithoutTools(t *testing.T) {
 	m, _ := newModel(t, 90, 30)
 	m.root = layers.NewRoot(nil)
-	has(t, m, "layers")
-	lacks(t, m, "tools")
+	has(t, m, "layers", "tools", "`  scratch")
+	lacks(t, m, "lazygit")
 }
 
 func TestLayerAndBack(t *testing.T) {

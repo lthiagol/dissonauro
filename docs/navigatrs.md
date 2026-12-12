@@ -122,7 +122,13 @@ The root gets a `go to` section above `layers`:
 go to
   j  places     3 sessions
   a  agents     ◉1 ◐2
+  tab  back     logs
 ```
+
+`tab  back` is the last place (overlay.md, "Last place"): its hint is the name
+of the pane tab goes back to, empty when there is none or its server has not
+been read. The `tools` section starts with `` `  scratch `` (overlay.md, "Scratch
+float"). A tap on either row runs its key.
 
 `/` on the root opens the search (overlay.md, "Search"): every action and every
 pane, in one ranked list. Its panes are this read, so the search does not read

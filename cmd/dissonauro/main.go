@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/lthiagol/dissonauro/internal/actions"
+	"github.com/lthiagol/dissonauro/internal/history"
 	"github.com/lthiagol/dissonauro/internal/icons"
 	"github.com/lthiagol/dissonauro/internal/keys"
 	"github.com/lthiagol/dissonauro/internal/layers"
@@ -86,9 +87,15 @@ func overlay(args []string) int {
 	if err != nil {
 		return fail(err.Error())
 	}
-	ctx := &actions.Ctx{Client: client, Target: *target, Self: os.Getenv("REX_BLOCK")}
+	// The last place (docs/overlay.md, "Last place") is kept on this server.
+	dir, err := history.DefaultDir()
+	if err != nil {
+		return fail("dissonauro overlay: " + err.Error())
+	}
+	stateDir, historyNote := lastPlaceDir(dir)
+	ctx := &actions.Ctx{Client: client, Target: *target, Self: os.Getenv("REX_BLOCK"), StateDir: stateDir}
 	m := ui.New(ctx, layers.NewRoot(layers.Tools(exec.LookPath)), v)
-	m.Note(ui.VersionMismatch(*launcher, version))
+	m.Note(joinNotes(ui.VersionMismatch(*launcher, version), historyNote))
 	// The launcher sets DZ_PASSTHROUGH=ctrl+a when the leader is ctrl+a, so
 	// a ctrl+a pressed in the overlay reaches the target (docs/overlay.md).
 	m.PassCtrlA = os.Getenv("DZ_PASSTHROUGH") == "ctrl+a"
@@ -103,6 +110,28 @@ func overlay(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// lastPlaceDir is dir when the last place can be kept there. When it cannot,
+// the overlay runs with history off, and the note says why: it is shown once,
+// at start, since a move that failed to save would leave its overlay open in
+// the place it left (docs/overlay.md, "Last place").
+func lastPlaceDir(dir string) (string, string) {
+	if err := history.Check(dir); err != nil {
+		return "", "could not save the last place, so it is off for this run: " + err.Error()
+	}
+	return dir, ""
+}
+
+// joinNotes is the message line for two notes, either of which may be empty.
+func joinNotes(a, b string) string {
+	switch {
+	case a == "":
+		return b
+	case b == "":
+		return a
+	}
+	return a + "; " + b
 }
 
 // useIcons chooses the icon set: the --icons flag, else DZ_ICONS, else nerd.

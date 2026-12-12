@@ -1,7 +1,9 @@
 package main
 
 import (
+	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/lthiagol/dissonauro/internal/icons"
@@ -82,5 +84,41 @@ func TestAllOptionsNoReload(t *testing.T) {
 func TestAllOptionsConfigDir(t *testing.T) {
 	if _, err := allOptions(false, false, false, "/tmp/x", ""); err == nil || err.Error() != "--config-dir cannot be used with --all" {
 		t.Errorf("err %v", err)
+	}
+}
+
+func TestLastPlaceDirWritable(t *testing.T) {
+	dir := t.TempDir() + "/state"
+	if got, note := lastPlaceDir(dir); got != dir || note != "" {
+		t.Errorf("lastPlaceDir: %q, %q; want %q and no note", got, note, dir)
+	}
+}
+
+func TestLastPlaceDirUnwritableShowsANoteAndTurnsHistoryOff(t *testing.T) {
+	// A file where the dir should be: the overlay runs with history off.
+	file := t.TempDir() + "/file"
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, note := lastPlaceDir(file)
+	if got != "" {
+		t.Errorf("dir %q, want none", got)
+	}
+	if !strings.HasPrefix(note, "could not save the last place") {
+		t.Errorf("note %q", note)
+	}
+}
+
+func TestJoinNotes(t *testing.T) {
+	cases := []struct{ a, b, want string }{
+		{"", "", ""},
+		{"version", "", "version"},
+		{"", "history", "history"},
+		{"version", "history", "version; history"},
+	}
+	for _, c := range cases {
+		if got := joinNotes(c.a, c.b); got != c.want {
+			t.Errorf("joinNotes(%q, %q) = %q, want %q", c.a, c.b, got, c.want)
+		}
 	}
 }

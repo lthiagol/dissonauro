@@ -309,6 +309,8 @@ func (m *Model) press(k string) tea.Cmd {
 		case "?":
 			m.openHelp()
 			return nil
+		case "tab":
+			return m.run(layers.Item{Run: actions.Back}, "")
 		}
 		for i := range m.root.Layers {
 			if m.root.Layers[i].Key == k {

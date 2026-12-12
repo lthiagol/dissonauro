@@ -9,6 +9,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/lthiagol/dissonauro/internal/history"
 	"github.com/lthiagol/dissonauro/internal/rex"
 	"github.com/lthiagol/dissonauro/internal/view"
 )
@@ -47,6 +48,8 @@ type Ctx struct {
 	Target string
 	// Self is the overlay's own block ($REX_BLOCK).
 	Self string
+	// StateDir holds the last-place history (last.go); empty keeps none.
+	StateDir string
 }
 
 // Func is an action. input is what the user typed when the item asks for it.
@@ -215,6 +218,10 @@ func (c *Ctx) simple(next Next, method string, args map[string]any) Outcome {
 // the keyboard back to the overlay.
 func Focus(d view.Direction) Func {
 	return func(c *Ctx, _ string) Outcome {
+		from, on, err := c.leaving()
+		if err != nil {
+			return fail(err)
+		}
 		n, err := c.neighbour(d)
 		if err != nil {
 			return fail(err)
@@ -222,10 +229,11 @@ func Focus(d view.Direction) Func {
 		if err := c.call("session.focus_block", map[string]any{"block_id": n}, nil); err != nil {
 			return fail(err)
 		}
+		o := Outcome{Next: Stay, Target: n}
 		if err := c.call("session.focus_block", map[string]any{"block_id": c.Self}, nil); err != nil {
-			return Outcome{Next: Stay, Target: n, Err: err}
+			o.Err = err
 		}
-		return Outcome{Next: Stay, Target: n}
+		return c.arrive(o, on, from, history.Place{Server: history.LocalLabel, Session: from.Session, Block: n}, nil)
 	}
 }
 
@@ -273,11 +281,11 @@ func where(d view.Direction) string {
 // refocusing the target (that would switch back).
 
 func PreviousTab(c *Ctx, _ string) Outcome {
-	return c.simple(CloseOnly, "session.focus_previous_window", map[string]any{})
+	return c.switchTab("session.focus_previous_window", map[string]any{})
 }
 
 func NextTab(c *Ctx, _ string) Outcome {
-	return c.simple(CloseOnly, "session.focus_next_window", map[string]any{})
+	return c.switchTab("session.focus_next_window", map[string]any{})
 }
 
 func PreviousSession(c *Ctx, _ string) Outcome { return c.appDo("session.previous", nil) }
@@ -492,6 +500,10 @@ func Resize(d view.Direction) Func {
 // NewSession creates a session with one shell in the target's cwd (an empty
 // session has nothing to show) and has the app show it.
 func NewSession(c *Ctx, name string) Outcome {
+	from, on, err := c.leaving()
+	if err != nil {
+		return fail(err)
+	}
 	var r struct {
 		SessionID string `json:"session_id"`
 	}
@@ -504,7 +516,7 @@ func NewSession(c *Ctx, name string) Outcome {
 	if err := c.call("session.create", args, &r); err != nil {
 		return fail(err)
 	}
-	return c.appDo("session.select", map[string]string{"session_id": r.SessionID})
+	return c.shown(c.appDo("session.select", map[string]string{"session_id": r.SessionID}), on, from, r.SessionID)
 }
 
 func RenameSession(c *Ctx, name string) Outcome {
@@ -534,7 +546,12 @@ func ShowSession(n int) Func {
 		if n < 1 || n > len(r.Sessions) {
 			return fail(fmt.Errorf("no session %d", n))
 		}
-		return c.appDo("session.select", map[string]string{"session_id": r.Sessions[n-1].SessionID})
+		from, on, err := c.leaving()
+		if err != nil {
+			return fail(err)
+		}
+		s := r.Sessions[n-1].SessionID
+		return c.shown(c.appDo("session.select", map[string]string{"session_id": s}), on, from, s)
 	}
 }
 
@@ -617,7 +634,7 @@ func GoTab(n int) Func {
 		if n < 1 || n > len(v.Windows) {
 			return fail(fmt.Errorf("no tab %d", n))
 		}
-		return c.simple(CloseOnly, "session.focus_window", map[string]any{"window_id": v.Windows[n-1].WindowID})
+		return c.switchTab("session.focus_window", map[string]any{"window_id": v.Windows[n-1].WindowID})
 	}
 }
 
@@ -784,10 +801,7 @@ func ToggleTool(name string, argv []string) Func {
 			return fail(err)
 		}
 		label := ToolLabel(name)
-		for _, l := range w.Floats() {
-			if !l.HasLabel(label) {
-				continue
-			}
+		if l := labelledFloat(w, label); l != nil {
 			if l.Minimized() {
 				return c.simple(CloseOnly, "session.set_layer_state", map[string]any{
 					"layer_id": l.LayerID, "state": "normal", "focus": true,
@@ -803,6 +817,52 @@ func ToggleTool(name string, argv []string) Func {
 			"bounds": FloatBounds, "focus": true, "layout": shellLayout(label, argv, c.Cwd()),
 		})
 	}
+}
+
+// labelledFloat is the first float of the window holding a block labelled
+// label, nil when there is none.
+func labelledFloat(w *view.Window, label string) *view.Layer {
+	for _, l := range w.Floats() {
+		if l.HasLabel(label) {
+			return l
+		}
+	}
+	return nil
+}
+
+// ScratchName is the tool name of the scratch float: its label is dz:scratch.
+const ScratchName = "scratch"
+
+// ScratchBounds is where the scratch float opens: a large one, in the middle.
+var ScratchBounds = []float64{0.1, 0.1, 0.8, 0.8}
+
+// ToggleScratch toggles the tab's scratch float (docs/overlay.md, "Scratch float"):
+// none opens a shell in the target's cwd and focuses it, visible minimizes it
+// and focuses the target, minimized restores it and focuses it; when the
+// target is the float, it is only minimized. The overlay never closes the
+// float.
+func ToggleScratch(c *Ctx, _ string) Outcome {
+	_, w, _, err := c.targetWindow()
+	if err != nil {
+		return fail(err)
+	}
+	label := ToolLabel(ScratchName)
+	l := labelledFloat(w, label)
+	switch {
+	case l == nil:
+		return c.simple(CloseOnly, "session.new_layer", map[string]any{
+			"bounds": ScratchBounds, "focus": true, "layout": shellLayout(label, nil, c.Cwd()),
+		})
+	case l.Minimized():
+		return c.simple(CloseOnly, "session.set_layer_state", map[string]any{
+			"layer_id": l.LayerID, "state": "normal", "focus": true,
+		})
+	case l.Has(c.Target):
+		// The target is the float itself, which is hidden: nothing is focused
+		// here, Rex picks what has focus.
+		return c.simple(CloseOnly, "session.set_layer_state", map[string]any{"layer_id": l.LayerID, "state": "minimized"})
+	}
+	return c.simple(Close, "session.set_layer_state", map[string]any{"layer_id": l.LayerID, "state": "minimized"})
 }
 
 // SplitTool runs the tool in a split to the right of the target, which it

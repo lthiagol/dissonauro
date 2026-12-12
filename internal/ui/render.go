@@ -113,7 +113,8 @@ func (m *Model) sections() []section {
 	}
 	sessions, agents := m.rootHints()
 	goTo := []row{{key: "j", label: icons.Prefix("places") + "places", hint: sessions},
-		{key: "a", label: icons.Prefix("agents") + "agents", hint: agents}}
+		{key: "a", label: icons.Prefix("agents") + "agents", hint: agents},
+		{key: "tab", label: "back", hint: m.backHint()}}
 	return []section{{"go to", goTo}, {"layers", ls}, {"tools", ts}}
 }
 

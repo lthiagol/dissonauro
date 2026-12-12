@@ -20,30 +20,39 @@ type Place struct {
 // leaves everything as it was.
 func Jump(p Place) Func {
 	return func(c *Ctx, _ string) Outcome {
-		if p.Server != "" {
-			return c.jumpRemote(p)
-		}
-		v, err := c.view()
+		from, on, err := c.leaving()
 		if err != nil {
 			return fail(err)
 		}
-		if err := c.focusAt(p); err != nil {
-			return fail(err)
-		}
-		if p.Session != v.SessionID {
-			return c.appDo("session.select", map[string]string{"session_id": p.Session})
-		}
-		// The app already shows this session. A pane in the target's window
-		// becomes the target, focused on close; another window hid ours.
-		if w, _ := v.Locate(c.Target); w != nil {
-			for _, l := range w.Layers {
-				if l.Has(p.Block) {
-					return Outcome{Next: Close, Target: p.Block}
-				}
+		return c.arrive(c.jump(p), on, from, p.place(), nil)
+	}
+}
+
+// jump is Jump without the history.
+func (c *Ctx) jump(p Place) Outcome {
+	if p.Server != "" {
+		return c.jumpRemote(p)
+	}
+	v, err := c.view()
+	if err != nil {
+		return fail(err)
+	}
+	if err := c.focusAt(p); err != nil {
+		return fail(err)
+	}
+	if p.Session != v.SessionID {
+		return c.appDo("session.select", map[string]string{"session_id": p.Session})
+	}
+	// The app already shows this session. A pane in the target's window
+	// becomes the target, focused on close; another window hid ours.
+	if w, _ := v.Locate(c.Target); w != nil {
+		for _, l := range w.Layers {
+			if l.Has(p.Block) {
+				return Outcome{Next: Close, Target: p.Block}
 			}
 		}
-		return Outcome{Next: CloseOnly}
 	}
+	return Outcome{Next: CloseOnly}
 }
 
 // jumpRemote jumps to a pane on another server, through the app client there

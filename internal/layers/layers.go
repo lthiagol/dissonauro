@@ -99,9 +99,11 @@ type Root struct {
 	Tools  []Item
 }
 
-// NewRoot builds the root from the layers and the available tools.
+// NewRoot builds the root from the layers and the available tools. The
+// scratch float is a tool of its own: it needs no program.
 func NewRoot(tools []Tool) Root {
 	r := Root{Layers: All()}
+	r.Tools = append(r.Tools, Item{Key: "`", Desc: "scratch", Run: actions.ToggleScratch})
 	for _, t := range tools {
 		r.Tools = append(r.Tools,
 			Item{Key: t.Key, Desc: t.Name, Run: actions.ToggleTool(t.Name, t.Argv)},

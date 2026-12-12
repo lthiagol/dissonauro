@@ -37,7 +37,7 @@ trap cleanup EXIT
 # The line ends in the install mark, so install keeps it instead of adding one.
 cat > "$dir/init.lua" <<EOF
 rex.bind("cmd+d", "pane.split", { direction = "right" })
-require("dissonauro").setup({ icons = "plain", overlay_test = { program = "$dir/bin/dissonauro", env = { REX_SERVER = "unix://$sock", DZ_HOSTS_FILE = "$dir/hosts" } } }) -- dissonauro
+require("dissonauro").setup({ icons = "plain", overlay_test = { program = "$dir/bin/dissonauro", env = { REX_SERVER = "unix://$sock", DZ_HOSTS_FILE = "$dir/hosts", DZ_STATE_DIR = "$dir/last" } } }) -- dissonauro
 EOF
 echo "box unix://$sockb" > "$dir/hosts"
 mkdir "$dir/state" "$dir/bin" "$dir/stateb"
@@ -427,5 +427,47 @@ run dz_overlay "$ob"
 wait_for 5 overlays 0 && ok "the leader closes the overlay after a move" || bad "the leader closes the overlay after a move: $(overlays) left"
 wait_for 5 ctrl_a_count $((before + 1)) && ok "the pane moved to gets the ctrl+a" || bad "the pane moved to gets the ctrl+a: $(ctrl_a_count) ^A"
 check "the pane the overlay opened over gets none" "$(pa_count)" "0"
+
+echo "last place (tab) and scratch float"
+# The shell's tab is the first; a second tab is made, the overlay goes to it
+# with t 2, and tab from there must return to the shell in the first tab.
+w1=$(view | jq -r '.active_window_id')
+w2b=$(rex "${X[@]}" api call -s "$sid" session.new_window '{"layout":{"block":{"flavor":"com.superlogical.terminal.shell"}}}' | jq -r '.block_ids[0]')
+rex "${X[@]}" api call -s "$sid" session.focus_block "{\"block_id\":\"$shell\"}" >/dev/null
+check "the shell's tab is active again" "$(view | jq -r '.active_window_id')" "$w1"
+open_overlay
+rex "${X[@]}" send -b "$ob" t >/dev/null; sleep 0.3
+rex "${X[@]}" send -b "$ob" 2 >/dev/null
+wait_for 5 overlays 0 && ok "the overlay goes when a tab is picked" || bad "the overlay goes when a tab is picked: $(overlays) left"
+check "tab 2 is active" "$(view | jq -r '.active_window_id')" "$(view | jq -r '.windows[1].window_id')"
+run dz_overlay "$w2b"
+overlay_any() { view | jq '[.windows[].layers[] | select(.kind != "tiled") | select(any(.blocks[]; .label == "dz:overlay"))] | length'; }
+wait_for 5 overlay_any 1 || true
+ob2=$(view | jq -r '[.windows[].layers[] | select(.kind != "tiled") | .blocks[] | select(.label == "dz:overlay") | .block_id] | first // ""')
+wait_for 5 "fg_name $ob2" dissonauro || true
+sleep 0.5
+rex "${X[@]}" send-key -b "$ob2" tab >/dev/null
+wait_for 5 overlay_any 0 && ok "tab closes the overlay" || bad "tab closes the overlay: $(overlay_any) left"
+check "tab goes back to the shell's tab" "$(view | jq -r '.active_window_id')" "$w1"
+check "the history holds the two places" "$(jq -r '.[0].block_id' "$dir/last/last.json" 2>/dev/null)" "$w2b"
+
+# The scratch float: ` opens one in the shell's tab and focuses it; from the
+# shell again ` minimizes it; once more restores it. The overlay never closes it.
+scratch_floats() { view | jq '[.windows[0].layers[] | select(.kind != "tiled") | select(any(.blocks[]; .label == "dz:scratch"))] | length'; }
+scratch_state() { view | jq -r '[.windows[0].layers[] | select(any(.blocks[]; .label == "dz:scratch")) | .state // "normal"] | first // "none"'; }
+open_overlay
+rex "${X[@]}" send -b "$ob" '`' >/dev/null
+wait_for 5 scratch_floats 1 && ok "the scratch key opens the float" || bad "the scratch key opens the float: $(scratch_floats) float(s)"
+wait_for 5 overlays 0 && ok "opening it closes the overlay" || bad "opening it closes the overlay: $(overlays) left"
+check "the scratch float is shown" "$(scratch_state)" normal
+open_overlay
+rex "${X[@]}" send -b "$ob" '`' >/dev/null
+wait_for 5 scratch_state minimized && ok "from the shell, the scratch key minimizes it" || bad "from the shell, the scratch key minimizes it: $(scratch_state)"
+wait_for 5 overlays 0 && ok "minimizing closes the overlay" || bad "minimizing closes the overlay: $(overlays) left"
+open_overlay
+rex "${X[@]}" send -b "$ob" '`' >/dev/null
+wait_for 5 scratch_state normal && ok "the scratch key restores it" || bad "the scratch key restores it: $(scratch_state)"
+check "the scratch float is never closed" "$(scratch_floats)" "1"
+wait_for 5 overlays 0 || bad "the overlay is still open: $(overlays) left"
 
 exit $fail

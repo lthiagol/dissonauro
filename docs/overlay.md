@@ -122,6 +122,8 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 | | `j` | places navigatr (`go to` section, above `layers`, hint `N sessions`): every server's sessions, tabs and panes; `enter` / tap jumps there | see docs/navigatrs.md | |
 | | `a` | agents navigatr (`go to`, hint the agents by state, `◉1 ◐2`): every pane with an agent on every server, most urgent first; `enter` / tap jumps there | see docs/navigatrs.md | |
 | | `/` | search: every action of every layer and tool, and every pane, in one ranked list; `enter` / tap runs an action or jumps to a pane | see Search | |
+| | `tab` | last place: back to the pane the last move left, on any server (see Last place); also a `go to` row | `Jump`, as the navigatrs do | closes |
+| | `` ` `` | scratch float: toggle the tab's shell float (see Scratch float); also a `tools` row | `new_layer`, `set_layer_state` | closes |
 | | `n` | navigation layer | | |
 | | `p` | panes layer | | |
 | | `s` | sessions layer (managr's "workspaces") | | |
@@ -211,6 +213,55 @@ argv, cwd the target's) ; a minimized one → `set_layer_state` normal + focus;
 a visible one → focus it. The overlay then exits without refocusing the target.
 A tool whose program is not on the overlay's PATH (`exec.LookPath`) is not
 listed (the overlay runs on the same machine as the tool).
+
+### Last place
+
+The overlay records each move it makes in `last.json`, in the state directory
+of the server it runs on: `$DZ_STATE_DIR`, else `$XDG_STATE_HOME/dissonauro`,
+else `~/.local/state/dissonauro`. The file holds two places, the one the move
+left and the one it arrived at, each as `server` (label, `local` for this
+server), `endpoint` (the `-S` value, empty for this server), `session_id`,
+`block_id` and `time`. The file is replaced in one step (a temp file, renamed).
+
+- Recorded: jumps (places, agents, search), focus moves (`h` `j` `k` `l`), tab
+  switches (`{` `}` and `1`–`9` in tabs), session switches (`1`–`9`, a new
+  session). Not recorded: `[` `]` (the app picks the session), new tabs,
+  splits, floats and closes, and a move to the pane already shown.
+- `tab` (root) is a jump to the first of the two places, through the same
+  `Jump` as the navigatrs, so it can land on another server. The move back is
+  recorded as well, so a second `tab` goes forward again. The root's `go to`
+  section has a `tab` row, `back`, whose hint is the name of that pane when the
+  overlay has read it; a tap on the row does what `tab` does.
+- No places yet: `no previous place`. The place has closed (its session or
+  pane is gone): `previous place is gone`. Both stay open. A server that does
+  not answer says so as usual.
+- A state dir that cannot be written is checked at start: the message line
+  then says `could not save the last place, so it is off for this run: …`, and
+  the overlay runs with history off (`tab` says `no previous place`). A write
+  that fails later turns history off for the rest of the run; the move still
+  closes as it would have. A place that cannot be read after a move is not
+  recorded, and the move still closes as it would have.
+- Limits: each server keeps its own file, written by the overlay that makes
+  the move. A jump to another server is recorded on the server it left, so
+  `tab` works within the server whose overlay made the move (it may go back to
+  another server's place); on the server it went to, `tab` has nothing from
+  that move to go back to. Rex focus changes made outside the overlay are not
+  tracked.
+
+### Scratch float
+
+`` ` `` (root) toggles a shell float of the target's tab, labelled `dz:scratch`,
+in the target's cwd, at bounds `{0.1, 0.1, 0.8, 0.8}`:
+
+- none: it opens and takes focus; the overlay goes.
+- shown: it is minimized and the target takes focus back; the overlay goes.
+  If the target is the float itself, it is minimized and nothing is focused:
+  Rex picks what has focus.
+- minimized: it is restored and takes focus; the overlay goes.
+
+The root's `tools` section has a `` ` `` row, `scratch`, that does the same.
+
+The overlay never closes it: a shell that exits is for the shell to close.
 
 ## Filters
 
@@ -361,6 +412,7 @@ internal/layers/             the layer and item table above (data, not code path
 internal/fuzzy/              the matcher of every filter: fzf-style, scores and matched positions
 internal/places/             reads every server into servers › sessions › tabs › panes (no UI)
 internal/icons/              every symbol drawn, one table, two sets (Nerd, Plain)
+internal/history/            the last two places the overlay moved between (tab), one file on the server
 internal/theme/              every colour drawn, one table by role, two palettes (Macchiato, Terminal)
 ```
 

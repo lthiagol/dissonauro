@@ -124,7 +124,8 @@ func TestToolsFollowThePath(t *testing.T) {
 	for _, it := range r.Tools {
 		keys += it.Key
 	}
-	if keys != "lLhH" || len(r.Layers) != 7 {
+	// The scratch float comes first, before the tools.
+	if keys != "`lLhH" || len(r.Layers) != 7 {
 		t.Errorf("root tools %q, %d layers", keys, len(r.Layers))
 	}
 }

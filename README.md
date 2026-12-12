@@ -69,6 +69,8 @@ make test        # runs the launcher and the overlay in a throwaway Rex server,
 | `ctrl+a` | open the overlay |
 | `ctrl+a` `ctrl+a` | send a `ctrl+a` to the pane (start of line in a shell); `docs/overlay.md`, "Leader" |
 | `?` (overlay root) | every key binding of the server's config and the app's, filterable; read only (`docs/overlay.md`, "Native keys") |
+| `tab` (overlay root) | back to the place the last move left, on this server or another; `docs/overlay.md`, "Last place" |
+| `` ` `` (overlay root) | toggle the tab's scratch shell float (`dz:scratch`); `docs/overlay.md`, "Scratch float" |
 | command palette: "Managr" | the same, without a keyboard |
 
 On touch devices, tap a row to run it (Rex passes taps as mouse events).

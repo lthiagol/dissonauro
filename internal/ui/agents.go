@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/lthiagol/dissonauro/internal/history"
 	"github.com/lthiagol/dissonauro/internal/icons"
 	"github.com/lthiagol/dissonauro/internal/places"
 )
@@ -120,6 +121,34 @@ func (m *Model) aimAgent(n int) {
 			return
 		}
 	}
+}
+
+// backHint is the name of the pane tab goes back to, for the root's back row;
+// "" when there is no such place or its server's read has not answered.
+func (m *Model) backHint() string {
+	if m.ctx.StateDir == "" || m.hints == nil {
+		return ""
+	}
+	p, ok, err := history.Previous(m.ctx.StateDir)
+	if err != nil || !ok {
+		return ""
+	}
+	for _, slot := range m.hints.servers {
+		if !slot.loaded || slot.host.Server != p.Endpoint {
+			continue
+		}
+		for _, ss := range slot.data.Sessions {
+			if ss.ID != p.Session {
+				continue
+			}
+			for _, pane := range ss.Panes() {
+				if pane.BlockID == p.Block {
+					return pane.Name()
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // rootHints are the root's go to hints from the read started at open:

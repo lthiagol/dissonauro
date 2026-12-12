@@ -63,3 +63,13 @@ Rows marked "app action, not checked in a sandbox" name app actions taken from t
 - Press `p`, then `/` and type `pn`: `rename pane` is listed, `pn` matched in mauve bold; the section heading `pane` stays above it.
 - Press `a` with a working and a blocked agent, then `/` and type the working one's title: it is the top row; `esc` clears the query and the blocked one is first again.
 - With `setup{ theme = "terminal" }`: the matched letters use the terminal's own key colour, bold, with no panel background change.
+
+## Last place and scratch float (u17)
+
+- Press `ctrl+a`, `t`, `2` to go to tab 2, then `ctrl+a`, then `tab` in that tab: the overlay goes and the focus is back on the pane of tab 1 you came from.
+- Press `ctrl+a` `tab` again: the focus is back on tab 2; each `tab` swaps the two places.
+- Press `ctrl+a`, `j`, then pick a pane on the other server (its app connected there): the focus moves there. Then press `ctrl+a`, `tab` on that server: expect `no previous place`, since the move was recorded on the server the overlay ran on (docs/overlay.md, "Last place", limits).
+- Press `ctrl+a`, then `` ` ``: a shell float opens over the tab, in the cwd of the pane you were on, and has focus.
+- Press `ctrl+a`, then `` ` `` again with a pane outside the float as the target: the float disappears and that pane has focus; `ctrl+a` `` ` `` brings it back.
+- The scratch float covers about 80% of the tab, centred.
+- Close the shell in the scratch float with `exit`: the float goes with it; the next `` ` `` opens a new one.

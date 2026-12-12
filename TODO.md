@@ -75,6 +75,7 @@ with their layouts. Maybe "save this session as a layout" too.
   focus changes made outside it come from `rex events` if cheap enough.
 - **Scratch float:** one key toggles a per-tab terminal float that is hidden
   and shown, never closed (label `dz:scratch`), like zellij's floating panes.
+- Possible replacement for `last.json`: Rex's `focus_history.reverse` (not used yet).
 
 ## Bar style and agent alerts
 
