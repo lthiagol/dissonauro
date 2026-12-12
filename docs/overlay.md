@@ -234,7 +234,8 @@ server), `endpoint` (the `-S` value, empty for this server), `session_id`,
 - Recorded: jumps (places, agents, search), focus moves (`h` `j` `k` `l`), tab
   switches (`{` `}` and `1`–`9` in tabs), session switches (`1`–`9`, a new
   session). Not recorded: `[` `]` (the app picks the session), new tabs,
-  splits, floats and closes, and a move to the pane already shown.
+  splits, floats and closes, a move to the pane already shown, and an alert
+  float's jump (Agent alerts).
 - `tab` (root) is a jump to the first of the two places, through the same
   `Jump` as the navigatrs, so it can land on another server. The move back is
   recorded as well, so a second `tab` goes forward again. The root's `go to`
@@ -287,10 +288,12 @@ things:
   to it). One line: `◉ <title> is blocked · enter go · esc dismiss`, the
   state's symbol from the overlay's icon set, the pane's title (else its app).
   `enter` jumps to the pane the way the navigatrs do (`Jump`) and takes that
-  alert off the queue; `esc` dismisses every alert of the session and closes
-  the float. An alert that arrives while the float is open joins its queue,
-  shown as `(+N)`. A session has at most one alert float. When enter jumps with
-  alerts still queued, the float stays open in its window on the next one and
+  alert off the queue. The jump is not recorded in the last place, so `tab`
+  in the overlay still goes back to the place the last overlay move left;
+  `esc` dismisses every alert of the session and closes the float. An alert
+  that arrives while the float is open joins its queue, shown as `(+N)`. A
+  session has at most one alert float. When enter jumps with alerts still
+  queued, the float stays open in its window on the next one and
   does not take the keyboard back; it closes when the queue is empty. The float
   draws with the overlay's palette, painted with its base colour as the overlay
   is.

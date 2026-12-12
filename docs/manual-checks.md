@@ -139,3 +139,7 @@ Rows marked "app action, not checked in a sandbox" name app actions taken from t
 - A session you named `dz-…` (not `dz-update-…`) is listed in `j` and in the `1`–`9` numbers of the sessions layer.
 - Open the scratch float (`` ` ``), then `s` `S` to save the session as a layout; start that layout with `s` `l`: `` ` `` toggles the new session's scratch float.
 - With the agent alerts float open when you save a layout, the saved layout has no float for it.
+
+## Review fixes C (fix-C)
+
+- On a server with no overlay moves yet: tap an alert float's line (the app goes to the blocked pane), then `ctrl+a` `tab` in the overlay: expect `no previous place`, not the float or the alert's pane.

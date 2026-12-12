@@ -431,6 +431,14 @@ func parseStates(s string) ([]string, error) {
 	return out, nil
 }
 
+// alertCtx is the alert float's context: its jumps go from the float's own
+// block. It has no StateDir, so a jump keeps no last place: the float is not a
+// place the user left, and recording it would overwrite the overlay's last.json
+// (docs/overlay.md, "Agent alerts").
+func alertCtx(client rex.Client, self string) *actions.Ctx {
+	return &actions.Ctx{Client: client, Target: self, Self: self}
+}
+
 // runAlert is the alert float (watch.Notifier): the oldest alert of its
 // session, with enter to go to it and esc to dismiss. It runs in the float's
 // own block, so REX_BLOCK is the float.
@@ -454,8 +462,7 @@ func runAlert(args []string) int {
 	if err := useIcons(*iconsFlag, os.Getenv("DZ_ICONS")); err != nil {
 		return fail("dissonauro alert: " + err.Error())
 	}
-	ctx := &actions.Ctx{Client: rex.NewCLI(self), Target: self, Self: self, StateDir: *stateDir}
-	m, err := alert.New(ctx, *stateDir, *session)
+	m, err := alert.New(alertCtx(rex.NewCLI(self), self), *stateDir, *session)
 	if err != nil {
 		return fail("dissonauro alert: " + err.Error())
 	}

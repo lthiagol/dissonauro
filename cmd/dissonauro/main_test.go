@@ -1,14 +1,22 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/lthiagol/dissonauro/internal/alert"
+	"github.com/lthiagol/dissonauro/internal/history"
 	"github.com/lthiagol/dissonauro/internal/icons"
+	"github.com/lthiagol/dissonauro/internal/rex"
 	"github.com/lthiagol/dissonauro/internal/theme"
+	"github.com/lthiagol/dissonauro/internal/watch"
 )
 
 func TestUseIcons(t *testing.T) {
@@ -232,5 +240,39 @@ func TestAlertControlCarriesTheLook(t *testing.T) {
 	}
 	if c.Theme != "terminal" || c.Icons != "plain" {
 		t.Errorf("control look %q %q, want terminal plain", c.Theme, c.Icons)
+	}
+}
+
+// An alert jump is not a move in the last place: enter on the float leaves
+// last.json as the overlay recorded it.
+func TestAlertJumpLeavesLastPlaceAlone(t *testing.T) {
+	dir := t.TempDir()
+	left := history.Place{Server: history.LocalLabel, Session: "session:s0", Block: "b0"}
+	arrived := history.Place{Server: history.LocalLabel, Session: "session:s1", Block: "b9"}
+	if err := history.Record(dir, left, arrived); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(filepath.Join(dir, history.File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const self, session = "block:alert", "session:s1"
+	if err := watch.Push(dir, session, watch.Queued{Block: "b1", State: "blocked", Title: "build", Time: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	f := rex.NewFake()
+	f.Responses["session.view"] = `{"session_id":"session:s1","windows":[
+ {"window_id":"w1","layers":[{"kind":"tiled","blocks":[{"block_id":"block:alert"},{"block_id":"b1"}]}]}]}`
+	m, err := alert.New(alertCtx(f, self), dir, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	after, err := os.ReadFile(filepath.Join(dir, history.File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Errorf("last.json changed by an alert jump:\nbefore %s\nafter  %s", before, after)
 	}
 }

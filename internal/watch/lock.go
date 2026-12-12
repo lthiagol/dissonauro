@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // lockFile is the watcher's lock in the state dir: one watcher per server. Its
@@ -15,6 +16,11 @@ const lockFile = "watch.lock"
 
 // ErrRunning is what a second watcher on the same server gets.
 var ErrRunning = errors.New("agent alerts are already on for this server")
+
+// acquireWait is how long Acquire waits for a lock another process holds only
+// for a moment: Running takes a shared lock to look, and that must not make a
+// watcher that is starting look like a second one.
+const acquireWait = 200 * time.Millisecond
 
 // Acquire takes the watcher's lock in dir and writes its pid into the lock
 // file. It is held until release is called or the process exits, so a crashed
@@ -27,7 +33,7 @@ func Acquire(dir string) (release func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := lockExclusive(f); err != nil {
 		f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
 			return nil, ErrRunning
@@ -43,6 +49,20 @@ func Acquire(dir string) (release func(), err error) {
 		syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 		f.Close()
 	}, nil
+}
+
+// lockExclusive takes f's exclusive lock without blocking. A lock that is held
+// for a moment is waited for, up to acquireWait; the error after that is the
+// last attempt's.
+func lockExclusive(f *os.File) error {
+	deadline := time.Now().Add(acquireWait)
+	for {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil || !errors.Is(err, syscall.EWOULDBLOCK) || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // writePid replaces the lock file's content with pid.

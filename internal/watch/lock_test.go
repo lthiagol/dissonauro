@@ -4,7 +4,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func TestLockOneWatcherPerDir(t *testing.T) {
@@ -75,5 +77,44 @@ func TestRefusedWatcherKeepsThePid(t *testing.T) {
 	}
 	if got := Pid(dir); got != os.Getpid() {
 		t.Errorf("pid %d after a refused watcher, want %d", got, os.Getpid())
+	}
+}
+
+// Running takes a shared lock to look, for a moment. A watcher that starts
+// while it looks waits for that lock rather than being refused.
+func TestAcquireWaitsOutAMomentarySharedLock(t *testing.T) {
+	dir := t.TempDir()
+	f, err := os.OpenFile(filepath.Join(dir, lockFile), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	}()
+	release, err := Acquire(dir)
+	if err != nil {
+		t.Fatalf("Acquire while a shared lock was held for a moment: %v", err)
+	}
+	release()
+}
+
+// A shared lock held past the wait is still a watcher that runs.
+func TestAcquireRefusesASharedLockHeldLong(t *testing.T) {
+	dir := t.TempDir()
+	f, err := os.OpenFile(filepath.Join(dir, lockFile), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Acquire(dir); !errors.Is(err, ErrRunning) {
+		t.Errorf("Acquire under a long shared lock: %v, want ErrRunning", err)
 	}
 }
