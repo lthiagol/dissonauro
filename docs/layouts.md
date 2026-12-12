@@ -85,10 +85,12 @@ plain shell.
 
 Saved per tab: its layout, and its name when the tab was given one (Rex's
 `Window …` names are not kept). Floats: their bounds and panes, but not
-whether they are minimized, and not the overlay's own float.
+whether they are minimized, and not the overlay's own float or the agent
+alerts float (`dz:alert`). A tool float (`dz:scratch`, `dz:<tool>`) keeps its
+label, so its toggle finds the float again.
 
 Not saved: environment, scrollback, and a pane's label when it is the default
-`shell` or one the overlay gave (`dz:…`).
+`shell` or one the overlay gave (`dz:…`), except the label of a tool float.
 
 ## Errors
 

@@ -130,3 +130,12 @@ Rows marked "app action, not checked in a sandbox" name app actions taken from t
 - Press `/` in a layer, type a letter, press `↓`: the list scrolls, as it did before; the cursor does not move (layers have none).
 - With `style = "bar"`, tap `? more` on the root: the root fills the panel with `go to`, `layers` and `tools`, and the footer reads `/ search`; `?` shows the keys sheet; `esc` gives the bar back, and the overlay stays open.
 - With the Nerd Font icons, the root's `tools` section shows a terminal glyph on `scratch` and a bell on `agent alerts`, and `go to` shows an arrow before `back`; with `setup{ icons = "plain" }` none of them shows.
+
+## Review fixes B (fix-B)
+
+- A layout with `cwd` `"~/…"` (docs/layouts.md): `s` `l` starts it; a pane's `pwd` is the folder under the server's home, not Rex's default directory.
+- With this server listed in `rex hosts list` (under its own label): `j` shows this server once, as `local`; the hosts picker (`o` `c`) does not list this server.
+- `dissonauro update --all` from the Mac: this server appears once in its output, as `local`.
+- A session you named `dz-…` (not `dz-update-…`) is listed in `j` and in the `1`–`9` numbers of the sessions layer.
+- Open the scratch float (`` ` ``), then `s` `S` to save the session as a layout; start that layout with `s` `l`: `` ` `` toggles the new session's scratch float.
+- With the agent alerts float open when you save a layout, the saved layout has no float for it.

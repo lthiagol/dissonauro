@@ -11,6 +11,7 @@ import (
 
 	"github.com/lthiagol/dissonauro/internal/history"
 	"github.com/lthiagol/dissonauro/internal/rex"
+	"github.com/lthiagol/dissonauro/internal/update"
 	"github.com/lthiagol/dissonauro/internal/view"
 )
 
@@ -556,25 +557,34 @@ func CloseSession(c *Ctx, answer string) Outcome {
 	return c.simple(CloseOnly, "session.destroy", map[string]any{})
 }
 
-// ShowSession has the app show the nth session (1-based) of session.list.
+// ShowSession has the app show the nth session (1-based) of session.list, not
+// counting the sessions the overlay's own update runs in (update.HiddenPrefix):
+// the navigatrs do not list them, so their numbers do not count them either.
 func ShowSession(n int) Func {
 	return func(c *Ctx, _ string) Outcome {
 		var r struct {
 			Sessions []struct {
 				SessionID string `json:"session_id"`
+				Label     string `json:"label"`
 			} `json:"sessions"`
 		}
 		if err := c.call("session.list", map[string]any{}, &r); err != nil {
 			return fail(err)
 		}
-		if n < 1 || n > len(r.Sessions) {
+		var ids []string
+		for _, s := range r.Sessions {
+			if !strings.HasPrefix(s.Label, update.HiddenPrefix) {
+				ids = append(ids, s.SessionID)
+			}
+		}
+		if n < 1 || n > len(ids) {
 			return fail(fmt.Errorf("no session %d", n))
 		}
 		from, on, err := c.leaving()
 		if err != nil {
 			return fail(err)
 		}
-		s := r.Sessions[n-1].SessionID
+		s := ids[n-1]
 		return c.shown(c.appDo("session.select", map[string]string{"session_id": s}), on, from, s)
 	}
 }

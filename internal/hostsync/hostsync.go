@@ -151,7 +151,7 @@ func readList(c rex.Client) ([]Entry, error) {
 func syncHost(o Options, src []reached, h reached, id string) string {
 	// Named as this server before anything is reached: the entry's host_id or
 	// this server's endpoint. Reaching it would have no answer to give.
-	if (id != "" && h.HostID == id) || (o.LocalServer != "" && slices.Contains(h.Endpoints, o.LocalServer)) {
+	if update.Self(h.HostID, h.Endpoints, id, o.LocalServer) {
 		return "this server"
 	}
 	if h.Reach == "" {

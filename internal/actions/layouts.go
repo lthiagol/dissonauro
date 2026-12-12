@@ -3,6 +3,7 @@ package actions
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -22,6 +23,10 @@ var shells = map[string]bool{
 
 // defaultLabel is the label Rex gives a pane made without one.
 const defaultLabel = "shell"
+
+// alertLabel is the label of the agent alerts float (watch.FloatLabel). An
+// alert is an event, not part of the layout, so it is not saved.
+const alertLabel = "dz:alert"
 
 // NewSessionFromLayout creates a session from the layout called name, with the
 // name typed as the session's label (empty: Rex picks one), and has the app
@@ -91,6 +96,19 @@ func createArgs(l *layouts.Layout, session string) map[string]any {
 	return args
 }
 
+// expandHome is cwd with a leading ~ or ~/ replaced by the server's home. Rex
+// does not expand it: a pane whose cwd stayed ~ started in Rex's own directory.
+func expandHome(cwd string) string {
+	if cwd != "~" && !strings.HasPrefix(cwd, "~/") {
+		return cwd
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return cwd
+	}
+	return home + cwd[1:]
+}
+
 // addFloats adds each tab's floats to the window Rex made for that tab.
 func (c *Ctx) addFloats(sessionID string, l *layouts.Layout, windows []struct {
 	WindowID string `json:"window_id"`
@@ -115,7 +133,7 @@ func (c *Ctx) addFloats(sessionID string, l *layouts.Layout, windows []struct {
 // pane, a split for a split.
 func nodeLayout(n *layouts.Node) map[string]any {
 	if n.Split == "" {
-		return shellLayout(n.Label, n.Command, n.Cwd)
+		return shellLayout(n.Label, n.Command, expandHome(n.Cwd))
 	}
 	dir := "vertical"
 	if n.Split == "right" {
@@ -182,12 +200,17 @@ func (c *Ctx) layoutOf(v *view.View, name string) (layouts.Layout, error) {
 		}
 		tab := layouts.Tab{Name: tabName(w.Label), Layout: tree}
 		for _, fl := range w.Floats() {
-			if fl.Has(c.Self) || fl.Layout == nil {
+			if fl.Has(c.Self) || fl.Layout == nil || fl.HasLabel(alertLabel) {
 				continue
 			}
 			ft, err := c.treeOf(fl.Layout, fl.Blocks)
 			if err != nil {
 				return l, err
+			}
+			// The overlay's tool floats (dz:scratch, dz:<tool>) keep their label:
+			// their toggles find the float by it.
+			if lbl := blockLabel(fl.Blocks, fl.Layout.BlockID); fl.Layout.Split == nil && strings.HasPrefix(lbl, "dz:") {
+				ft.Label = lbl
 			}
 			tab.Floats = append(tab.Floats, layouts.Float{Bounds: fl.Bounds, Layout: ft})
 		}
@@ -244,6 +267,16 @@ func (c *Ctx) paneOf(block string, blocks []view.Block) *layouts.Node {
 		}
 	}
 	return n
+}
+
+// blockLabel is the label of block among blocks, "" when there is none.
+func blockLabel(blocks []view.Block, block string) string {
+	for _, b := range blocks {
+		if b.BlockID == block {
+			return b.Label
+		}
+	}
+	return ""
 }
 
 // tabName is a window's label as the user set it: Rex names a window it was

@@ -10,12 +10,18 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
 
 	"github.com/lthiagol/dissonauro/internal/rex"
 )
+
+// HiddenPrefix starts the label of the sessions update runs in. The overlay
+// does not list them: not in the navigatrs, the search, the session counts or
+// the 1–9 numbers (docs/navigatrs.md).
+const HiddenPrefix = "dz-update-"
 
 // InstallLine is the one-liner that bootstraps a server without dissonauro.
 const InstallLine = "curl -fsSL " + BaseURL + "/latest/download/install.sh | sh"
@@ -62,19 +68,13 @@ type AllOptions struct {
 // All updates every host in turn and prints one line per host. Hosts are
 // independent: only failing to list them is an error.
 func All(o AllOptions) error {
-	var hosts []Host
-	var err error
-	if o.HostsFile != "" {
-		hosts, err = HostsFromFile(o.HostsFile)
-	} else {
-		hosts, err = Hosts(o.Rex)
-	}
+	hosts, err := Others(o.HostsFile, o.Rex, o.Local)
 	if err != nil {
 		return err
 	}
 	hosts = append([]Host{{Label: "local", Server: o.Local}}, hosts...)
 	if o.Label == "" {
-		o.Label = fmt.Sprintf("dz-update-%d-%x", os.Getpid(), rand.Uint32())
+		o.Label = fmt.Sprintf("%s%d-%x", HiddenPrefix, os.Getpid(), rand.Uint32())
 	}
 	o.cleanup = &cleanup{}
 	if o.Interrupt != nil {
@@ -151,10 +151,61 @@ func HostsFromFile(path string) ([]Host, error) {
 	return hosts, nil
 }
 
-// Hosts is every host `rex hosts list` has (it only reads the list). A host
-// is reached by its endpoint (Reach), not its label: a label is looked up in
-// the hosts list and, when it is not there, resolved by DNS.
-func Hosts(run RexFunc) ([]Host, error) {
+// Others is the hosts this server's update --all and the navigatrs visit: the
+// lines of hostsFile when it is set (DZ_HOSTS_FILE, tests only), else every
+// host `rex hosts list` has (read only). A host is reached by its endpoint
+// (Reach), not its label: a label is looked up in the hosts list and, when it
+// is not there, resolved by DNS. The host that is this server is left out
+// (Self); localServer is REX_SERVER, "" for the default server.
+func Others(hostsFile string, run RexFunc, localServer string) ([]Host, error) {
+	if hostsFile != "" {
+		hosts, err := HostsFromFile(hostsFile)
+		if err != nil {
+			return nil, err
+		}
+		var others []Host
+		for _, h := range hosts {
+			if !Self("", []string{h.Server}, "", localServer) {
+				others = append(others, h)
+			}
+		}
+		return others, nil
+	}
+	entries, err := listHosts(run)
+	if err != nil {
+		return nil, err
+	}
+	var localID string
+	if len(entries) > 0 {
+		localID = LocalHostID(run)
+	}
+	var hosts []Host
+	for _, e := range entries {
+		// With REX_SERVER unset this machine's own server is the local one, so
+		// the list's this_machine mark counts. With it set, this_machine is the
+		// CLI's machine, which need not be REX_SERVER's server: not used.
+		if (e.ThisMachine && localServer == "") || Self(e.HostID, e.Endpoints, localID, localServer) {
+			continue
+		}
+		if r := Reach(e.Endpoints); r != "" {
+			hosts = append(hosts, Host{Label: e.Label, Server: r})
+		} else {
+			hosts = append(hosts, Host{Label: e.Label, NoEndpoint: true})
+		}
+	}
+	return hosts, nil
+}
+
+// listed is one host of `rex hosts list --json`.
+type listed struct {
+	Label       string
+	Endpoints   []string
+	HostID      string
+	ThisMachine bool
+}
+
+// listHosts reads `rex hosts list --json`; a host with no label is skipped.
+func listHosts(run RexFunc) ([]listed, error) {
 	out, err := run("hosts", "list", "--json")
 	if err != nil {
 		return nil, fmt.Errorf("cannot list the hosts: %v", err)
@@ -162,25 +213,47 @@ func Hosts(run RexFunc) ([]Host, error) {
 	// "home" is this machine's own server, which All adds as "local".
 	var list struct {
 		Hosts []struct {
-			Label     string   `json:"label"`
-			Endpoints []string `json:"endpoints"`
+			Label       string   `json:"label"`
+			Endpoints   []string `json:"endpoints"`
+			HostID      string   `json:"host_id"`
+			ThisMachine bool     `json:"this_machine"`
 		} `json:"hosts"`
 	}
 	if err := json.Unmarshal(out, &list); err != nil {
 		return nil, fmt.Errorf("cannot read rex hosts list: %v", err)
 	}
-	var hosts []Host
+	var hosts []listed
 	for _, h := range list.Hosts {
-		if h.Label == "" {
-			continue
-		}
-		if r := Reach(h.Endpoints); r != "" {
-			hosts = append(hosts, Host{Label: h.Label, Server: r})
-		} else {
-			hosts = append(hosts, Host{Label: h.Label, NoEndpoint: true})
+		if h.Label != "" {
+			hosts = append(hosts, listed{Label: h.Label, Endpoints: h.Endpoints, HostID: h.HostID, ThisMachine: h.ThisMachine})
 		}
 	}
 	return hosts, nil
+}
+
+// LocalHostID is the host_id this server reports in server.status, "" when it
+// cannot be read (a stopped server, say). Without it a host that is this server
+// is found by its endpoint only.
+func LocalHostID(run RexFunc) string {
+	out, err := run("--autostart=false", "api", "call", "server.status")
+	if err != nil {
+		return ""
+	}
+	var st struct {
+		HostID string `json:"host_id"`
+	}
+	if json.Unmarshal(out, &st) != nil {
+		return ""
+	}
+	return st.HostID
+}
+
+// Self tells whether a host of a hosts list is this server, the test hosts
+// sync uses too (docs/distribution.md): its host_id is localID (what
+// server.status reports here), or one of its endpoints is localServer
+// (REX_SERVER). An empty localID or localServer matches nothing.
+func Self(hostID string, endpoints []string, localID, localServer string) bool {
+	return (localID != "" && hostID == localID) || (localServer != "" && slices.Contains(endpoints, localServer))
 }
 
 // Reach is the -S value that reaches a host with these endpoints: the first
@@ -205,7 +278,7 @@ func UpdateHost(o AllOptions, h Host) string {
 	}
 	// --keep-open keeps the screen after the exit, for wait and capture.
 	if o.Label == "" {
-		o.Label = "dz-update"
+		o.Label = HiddenPrefix + "run"
 	}
 	argv := []string{"new", o.Label, "--keep-open", "--json"}
 	for _, e := range o.Env {

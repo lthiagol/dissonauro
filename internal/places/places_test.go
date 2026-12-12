@@ -112,17 +112,17 @@ func TestReadMultiServerAndUnreachable(t *testing.T) {
 	}
 }
 
-// The overlay's own sessions (dz-update-…) are not listed, so the
-// navigatrs, the search and the session counts skip them.
-func TestReadHidesTheOverlaysOwnSessions(t *testing.T) {
+// The sessions update runs in (dz-update-…) are not listed, so the navigatrs,
+// the search and the session counts skip them. Other dz- sessions are listed.
+func TestReadHidesUpdatesSessions(t *testing.T) {
 	f := server([][2]string{{"s1", "work"}, {"w1", "dz-watch"}, {"u1", "dz-update-12-ab"}},
 		map[string]string{"s1": viewA}, nil, nil)
 	s := Read(f, Host{Label: LocalLabel}, "ov")
-	if len(s.Sessions) != 1 || s.Sessions[0].ID != "s1" {
-		t.Fatalf("sessions %+v, want only work", s.Sessions)
+	if len(s.Sessions) != 2 || s.Sessions[0].ID != "s1" || s.Sessions[1].ID != "w1" {
+		t.Fatalf("sessions %+v, want work and dz-watch", s.Sessions)
 	}
 	for _, c := range f.Calls {
-		if c.Method == "session.view" && c.Session != "s1" {
+		if c.Method == "session.view" && c.Session == "u1" {
 			t.Errorf("read the hidden session %q", c.Session)
 		}
 	}
@@ -163,9 +163,25 @@ func TestHostsFile(t *testing.T) {
 	if err := writeFile(p, "box unix:///b.sock\n"); err != nil {
 		t.Fatal(err)
 	}
-	hs, err := Hosts(p, func(...string) ([]byte, error) { t.Fatal("rex hosts list was run"); return nil, nil })
+	hs, err := Hosts(p, func(...string) ([]byte, error) { t.Fatal("rex hosts list was run"); return nil, nil }, "")
 	if err != nil || len(hs) != 1 || hs[0].Label != "box" || hs[0].Server != "unix:///b.sock" {
 		t.Fatalf("got %v %v", hs, err)
+	}
+}
+
+// This server is listed in its own hosts list, by its host_id or its endpoint
+// (REX_SERVER): it is not read a second time.
+func TestHostsDropsThisServer(t *testing.T) {
+	run := func(args ...string) ([]byte, error) {
+		if args[0] == "hosts" {
+			return []byte(`{"hosts":[{"label":"me","endpoints":["tcp://me"],"host_id":"local-id"},` +
+				`{"label":"twin","endpoints":["unix:///me.sock"]},{"label":"box","endpoints":["unix:///b.sock"]}]}`), nil
+		}
+		return []byte(`{"host_id":"local-id"}`), nil
+	}
+	hs, err := Hosts("", run, "unix:///me.sock")
+	if err != nil || len(hs) != 1 || hs[0].Label != "box" {
+		t.Fatalf("got %v %v, want only box", hs, err)
 	}
 }
 

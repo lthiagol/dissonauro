@@ -19,11 +19,6 @@ import (
 // OverlayLabel is the overlay's own block label; it is never listed.
 const OverlayLabel = "dz:overlay"
 
-// HiddenPrefix starts the label of the sessions the overlay's own tools run in
-// (update's dz-update-…). They are not listed: not in the navigatrs, the search
-// or the session counts.
-const HiddenPrefix = "dz-"
-
 // Parallel is how many calls run at once on one server.
 const Parallel = 8
 
@@ -86,12 +81,10 @@ func (p Pane) Name() string {
 
 // Hosts is the servers to read besides this one: hostsFile's lines when it
 // is set (DZ_HOSTS_FILE), else this server's `rex hosts list` (read only),
-// the same list `update --all` uses.
-func Hosts(hostsFile string, run update.RexFunc) ([]Host, error) {
-	if hostsFile != "" {
-		return update.HostsFromFile(hostsFile)
-	}
-	return update.Hosts(run)
+// the same list `update --all` uses, without this server (update.Others).
+// localServer is REX_SERVER.
+func Hosts(hostsFile string, run update.RexFunc, localServer string) ([]Host, error) {
+	return update.Others(hostsFile, run, localServer)
 }
 
 // Read reads one server through c (a Client of this server; At reaches h).
@@ -116,7 +109,7 @@ func Read(c rex.Client, h Host, self string) Server {
 	}
 	shown := list.Sessions[:0]
 	for _, ls := range list.Sessions {
-		if !strings.HasPrefix(ls.Label, HiddenPrefix) {
+		if !strings.HasPrefix(ls.Label, update.HiddenPrefix) {
 			shown = append(shown, ls)
 		}
 	}

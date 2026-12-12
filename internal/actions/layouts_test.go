@@ -153,7 +153,8 @@ func TestNewSessionFromLayoutRefusesWhatIsNotThere(t *testing.T) {
 
 // workView is the session to save: a tab with a split (the left pane runs
 // nvim, the right one a shell), a float with the dz:scratch shell, the overlay's
-// own float, and a second tab with no label and one pane that cannot be read.
+// own float, the agent alerts float, and a second tab with no label and one
+// pane that cannot be read.
 const workView = `{"session_id":"session:cur","label":"work","active_window_id":"win:1","windows":[
  {"window_id":"win:1","label":"code","focused_block_id":"b:left","layers":[
    {"layer_id":"l:1","kind":"tiled","bounds":[0,0,1,1],"layout":{"rect":[0,0,1,1],"split":{"split_id":"s:1",
@@ -163,7 +164,9 @@ const workView = `{"session_id":"session:cur","label":"work","active_window_id":
    {"layer_id":"l:2","kind":"floating","bounds":[0.1,0.1,0.8,0.8],"layout":{"rect":[0.1,0.1,0.8,0.8],"block_id":"b:scratch"},
      "blocks":[{"block_id":"b:scratch","label":"dz:scratch"}]},
    {"layer_id":"l:3","kind":"floating","bounds":[0.15,0.15,0.7,0.7],"layout":{"rect":[0.15,0.15,0.7,0.7],"block_id":"b:self"},
-     "blocks":[{"block_id":"b:self","label":"dz:overlay"}]}
+     "blocks":[{"block_id":"b:self","label":"dz:overlay"}]},
+   {"layer_id":"l:5","kind":"floating","bounds":[0.6,0.8,0.4,0.2],"layout":{"rect":[0.6,0.8,0.4,0.2],"block_id":"b:alert"},
+     "blocks":[{"block_id":"b:alert","label":"dz:alert"}]}
  ]},
  {"window_id":"win:2","label":"Window 0a1b2c3d","focused_block_id":"b:tail","layers":[
    {"layer_id":"l:4","kind":"tiled","bounds":[0,0,1,1],"layout":{"rect":[0,0,1,1],"block_id":"b:tail"},
@@ -208,7 +211,7 @@ func TestSaveLayoutWritesTheSessionAsALayout(t *testing.T) {
 			Layout: &layouts.Node{Split: "right", Ratio: 0.6,
 				A: &layouts.Node{Cwd: "/srv/app", Command: []string{"nvim"}},
 				B: &layouts.Node{Label: "server", Cwd: "/srv/api"}},
-			Floats: []layouts.Float{{Bounds: []float64{0.1, 0.1, 0.8, 0.8}, Layout: &layouts.Node{Cwd: "/srv/scratch"}}}},
+			Floats: []layouts.Float{{Bounds: []float64{0.1, 0.1, 0.8, 0.8}, Layout: &layouts.Node{Label: "dz:scratch", Cwd: "/srv/scratch"}}}},
 		{Layout: &layouts.Node{}},
 	}}
 	if l := got.Find("work"); l == nil || !reflect.DeepEqual(*l, want) {
@@ -277,10 +280,30 @@ func TestSavedLayoutStartsTheSameSession(t *testing.T) {
    "after":{"block":{"flavor":"`+shellFlavor+`","label":"server","options":{"cwd":"/srv/api"}}}}}},
  {"layout":{"block":{"flavor":"`+shellFlavor+`"}}}]}`)},
 		{Method: "session.new_layer", Session: "session:new", Args: jsonArgs(t,
-			`{"window_id":"win:a","bounds":[0.1,0.1,0.8,0.8],"layout":{"block":{"flavor":"`+shellFlavor+`","options":{"cwd":"/srv/scratch"}}}}`)},
+			`{"window_id":"win:a","bounds":[0.1,0.1,0.8,0.8],"layout":{"block":{"flavor":"`+shellFlavor+`","label":"dz:scratch","options":{"cwd":"/srv/scratch"}}}}`)},
 		{Method: "session.list_clients", Args: map[string]any{}},
 	}
 	if got := calls(f2); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls:\n got  %#v\n want %#v", got, want)
+	}
+}
+
+// A pane's cwd of ~ or ~/… is the server's home, which Rex does not expand; a
+// cwd that is not home-relative is kept as it is.
+func TestNewSessionFromLayoutExpandsHomeInCwd(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	c, f := layoutCtx(t, `{"layouts":[{"name":"home","tabs":[{"layout":{"split":"right",
+	  "a":{"cwd":"~/src/app"},"b":{"cwd":"/srv/api"}}}]}]}`)
+	f.Responses["session.create"] = `{"session_id":"session:new","initial_windows":[{"window_id":"win:a","block_ids":[]}]}`
+	NewSessionFromLayout("home")(c, "x")
+	js, _ := json.Marshal(calls(f)[0].Args)
+	for _, want := range []string{`"cwd":"` + home + `/src/app"`, `"cwd":"/srv/api"`} {
+		if !strings.Contains(string(js), want) {
+			t.Errorf("session.create %s: want %s", js, want)
+		}
+	}
+	if strings.Contains(string(js), "~") {
+		t.Errorf("session.create %s: a ~ was sent to Rex", js)
 	}
 }

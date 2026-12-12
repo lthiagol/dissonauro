@@ -347,6 +347,22 @@ func TestCloseSessionAsks(t *testing.T) {
 	expect(t, f, call("session.destroy", map[string]any{}))
 }
 
+// The overlay's own update sessions are not numbered: session 2 is the second
+// session the navigatrs list, whatever update runs in.
+func TestShowSessionSkipsTheUpdateSessions(t *testing.T) {
+	c, f := newCtx("{}", "block:t", "s")
+	f.Responses["session.list"] = `{"sessions":[{"session_id":"session:u","label":"dz-update-12-ab"},` +
+		`{"session_id":"session:a","label":"a"},{"session_id":"session:w","label":"dz-watch"}]}`
+	f.Responses["session.list_clients"] = clients
+	checkOutcome(t, ShowSession(2)(c, ""), CloseOnly, "")
+	if len(f.Dos) != 1 || f.Dos[0].Args["session_id"] != "session:w" {
+		t.Errorf("dos %#v: session 2 is dz-watch, the second listed", f.Dos)
+	}
+	if o := ShowSession(3)(c, ""); o.Err == nil {
+		t.Errorf("session 3: want no such session, got %+v", o)
+	}
+}
+
 func TestShowSession(t *testing.T) {
 	c, f := newCtx("{}", "block:t", "s")
 	f.Responses["session.list"] = `{"sessions":[{"session_id":"session:a","label":"a"},{"session_id":"session:b","label":"b"}]}`

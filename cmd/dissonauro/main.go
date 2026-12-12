@@ -146,7 +146,9 @@ func overlay(args []string) int {
 	m.AppKeymap = keys.FromApp(os.Getenv("DZ_KEYMAP"))
 	// The navigatrs read this server's hosts list, or DZ_HOSTS_FILE (tests).
 	hostsFile := os.Getenv("DZ_HOSTS_FILE")
-	m.Hosts = func() ([]places.Host, error) { return places.Hosts(hostsFile, update.CLIRex) }
+	m.Hosts = func() ([]places.Host, error) {
+		return places.Hosts(hostsFile, update.CLIRex, os.Getenv("REX_SERVER"))
+	}
 	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "dissonauro:", err)
 		return 1

@@ -71,7 +71,10 @@ leaves the float open with the error and waits for a key.
 
 `dissonauro update --all`: for the local server (the one `REX_SERVER` names
 when it is set, else this machine's default server, counted once) and each host
-in `rex hosts list --json` (read only), run `dissonauro update` there and print
+in `rex hosts list --json` (read only), except a host that is this server (the
+test `hosts sync` uses: its `host_id` is the one `server.status` reports here,
+or its endpoint is `REX_SERVER`; with `REX_SERVER` unset, its `this_machine`
+mark), run `dissonauro update` there and print
 one line per host: updated to V / already V / not installed (bootstrap with
 install.sh) / unreachable / failed: <message>. A host is reached by its first
 endpoint (`-S <endpoint>`), not its label; a host with no endpoint prints

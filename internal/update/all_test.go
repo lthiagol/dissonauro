@@ -36,9 +36,11 @@ func TestClassify(t *testing.T) {
 type fakeRex struct {
 	calls []string
 	hosts string
-	down  map[string]bool
-	exit  map[string]string // server -> wait --json output
-	scr   map[string]string
+	// status is server.status's answer on this server (its host_id).
+	status string
+	down   map[string]bool
+	exit   map[string]string // server -> wait --json output
+	scr    map[string]string
 	// lost: new fails after the server made the session; killErr: kill fails.
 	lost    map[string]bool
 	killErr map[string]string
@@ -59,6 +61,8 @@ func (f *fakeRex) run(args ...string) ([]byte, error) {
 		args = args[1:]
 	}
 	switch args[0] {
+	case "api":
+		return []byte(f.status), nil
 	case "new":
 		if f.down[server] {
 			return nil, errors.New(`host "` + server + `" could not be reached: dial failed`)
@@ -121,7 +125,7 @@ func TestHostsReachByEndpoint(t *testing.T) {
 	run := func(...string) ([]byte, error) {
 		return []byte(`{"hosts":[{"label":"bee","endpoints":["unix:///sb/x.sock","unix:///sb/bee.sock"]},{"label":"nowhere","endpoints":null}]}`), nil
 	}
-	hosts, err := Hosts(run)
+	hosts, err := Others("", run, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +219,7 @@ func TestHosts(t *testing.T) {
 		empty: 0,
 		`{"home":{},"hosts":[{"label":"bee","endpoints":["tcp://b:1"]},{"endpoint":"tcp://x"}]}`: 1,
 	} {
-		h, err := Hosts(func(...string) ([]byte, error) { return []byte(in), nil })
+		h, err := Others("", func(...string) ([]byte, error) { return []byte(in), nil }, "")
 		if err != nil || len(h) != want {
 			t.Errorf("%s: hosts %v, err %v", in, h, err)
 		}
@@ -252,5 +256,72 @@ func TestAllUniqueLabel(t *testing.T) {
 	All(AllOptions{Rex: f.run, Out: &bytes.Buffer{}})
 	if !strings.Contains(f.calls[1], "new dz-update-") || strings.Contains(f.calls[1], "new dz-update ") {
 		t.Errorf("new call %q", f.calls[1])
+	}
+}
+
+// The host that is this server is not visited twice: its host_id is the one
+// server.status reports here, or its endpoint is REX_SERVER.
+func TestAllDropsThisServer(t *testing.T) {
+	f := &fakeRex{
+		status: `{"host_id":"local-id"}`,
+		hosts: `{"hosts":[{"label":"me","endpoints":["tcp://me"],"host_id":"local-id"},` +
+			`{"label":"twin","endpoints":["unix:///sb/l.sock"]},{"label":"bee","endpoints":["tcp://b"]}]}`,
+		exit: map[string]string{"unix:///sb/l.sock": `{"exit_code":0}`, "tcp://b": `{"exit_code":0}`},
+		scr:  map[string]string{"unix:///sb/l.sock": "already at v2\n", "tcp://b": "already at v2\n"},
+	}
+	var out bytes.Buffer
+	if err := All(AllOptions{Rex: f.run, Out: &out, Local: "unix:///sb/l.sock", Label: "dz-t"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "local: already v2\nbee: already v2\n"; out.String() != want {
+		t.Errorf("output %q, want %q", out.String(), want)
+	}
+}
+
+// Others leaves out this server by host_id or REX_SERVER, in a hosts list and
+// in a hosts file, and a hosts file never runs rex.
+func TestOthersLeavesOutThisServer(t *testing.T) {
+	f := &fakeRex{status: `{"host_id":"local-id"}`,
+		hosts: `{"hosts":[{"label":"me","endpoints":["tcp://me"],"host_id":"local-id"},` +
+			`{"label":"twin","endpoints":["tcp://x","unix:///sb/l.sock"]},{"label":"bee","endpoints":["tcp://b"]}]}`}
+	got, err := Others("", f.run, "unix:///sb/l.sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Host{{Label: "bee", Server: "tcp://b"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("hosts %+v, want %+v", got, want)
+	}
+
+	file := filepath.Join(t.TempDir(), "hosts")
+	os.WriteFile(file, []byte("me unix:///sb/l.sock\nbee unix:///sb/bee.sock\n"), 0o644)
+	none := func(args ...string) ([]byte, error) { t.Fatalf("rex %v ran with a hosts file", args); return nil, nil }
+	got, err = Others(file, none, "unix:///sb/l.sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Host{{Label: "bee", Server: "unix:///sb/bee.sock"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("file hosts %+v, want %+v", got, want)
+	}
+}
+
+// With REX_SERVER unset the hosts list's this_machine mark is this server, even
+// with no host_id to match; with REX_SERVER set the mark is the CLI's machine,
+// which may not be REX_SERVER's server, so it is not used.
+func TestOthersThisMachineMark(t *testing.T) {
+	f := &fakeRex{
+		hosts: `{"hosts":[{"label":"me","endpoints":["tcp://me"],"this_machine":true},{"label":"bee","endpoints":["tcp://b"]}]}`}
+	got, err := Others("", f.run, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Host{{Label: "bee", Server: "tcp://b"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("REX_SERVER unset: hosts %+v, want %+v", got, want)
+	}
+	got, err = Others("", f.run, "unix:///sb/l.sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Host{{Label: "me", Server: "tcp://me"}, {Label: "bee", Server: "tcp://b"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("REX_SERVER set: hosts %+v, want %+v", got, want)
 	}
 }

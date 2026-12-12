@@ -15,11 +15,15 @@ The overlay runs on the server that holds the target. It reads:
   resolved by DNS). A host with no endpoint is shown as `no endpoint` and not
   called. `DZ_HOSTS_FILE` (`label endpoint` lines, `-S <endpoint>`) replaces
   that list, as for `update --all`; reuse that code. Tests use it: the hosts
-  list is the user's own and is never written.
-- **Per server:** `session.list` (sessions labelled `dz-…` are the overlay's
-  own, update's `dz-update-…`, and are not listed:
-  not in places, agents, the search, the session counts or the `1`–`9`
-  numbers) → for each session `session.view` (windows,
+  list is the user's own and is never written. A listed host that is this
+  server (its `host_id` is the one `server.status` reports here, or its
+  endpoint is `REX_SERVER`: the test `hosts sync` uses; with `REX_SERVER`
+  unset, its `this_machine` mark) is left out, so this server is drawn once,
+  as `local`.
+- **Per server:** `session.list` (sessions labelled `dz-update-…` are update's
+  own and are not listed: not in places, agents, the search, the session
+  counts or the `1`–`9` numbers; other `dz-…` sessions are listed) →
+  for each session `session.view` (windows,
   their labels and order, layers, blocks, `active_window_id`,
   `focused_block_id`) → for each block in it, two `block.method` calls:
   `program_status` (`records[]`: `state` working/blocked/done/idle/error,
@@ -57,7 +61,7 @@ A tree: server › session › tab › pane.
 | key | does |
 |---|---|
 | `j` `k`, `↑` `↓` | move between panes; an open server/session/tab is a heading the cursor skips, a folded one is a stop |
-| `1`–`9` | go to session N of this server (its active pane), numbered in `session.list` order whatever is folded or filtered; a session that could not be read says `could not read session N: <error>` |
+| `1`–`9` | go to session N of this server (its active pane), numbered in `session.list` order without update's `dz-update-…` sessions, whatever is folded or filtered; a session that could not be read says `could not read session N: <error>` |
 | `enter` / tap | jump there; on a session or tab heading, jump to its active pane (in the target's window, the target); a session with no pane says `could not read session <label> on <server>: <error>` or `session <label> has no panes`; on a server row, fold or open it |
 | `space` | fold or open what the cursor is in |
 | `x` | fold every session, or open everything when all are folded |

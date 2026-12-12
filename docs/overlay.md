@@ -160,7 +160,7 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 | | `x` | close session (asks y/n) | `session.destroy` | |
 | | `l` | new session from a layout: pick it, then its name (docs/layouts.md) | `session.create`, `session.new_layer` + app `session.select` via `rex -C … do` | closes |
 | | `S` | save this session as a layout (asks the name, docs/layouts.md) | `session.view`, `block.method` `process`; writes the layouts file | |
-| | `1`–`9` | show session N (in `session.list` order) | app `session.select` | |
+| | `1`–`9` | show session N (in `session.list` order, update's `dz-update-…` sessions left out) | app `session.select` | |
 | tabs | `n` | new tab, shell in target's cwd | `new_window` | |
 | | `r` | rename tab (asks) | `set_window_label` | |
 | | `x` | close tab | `close_window` | |
@@ -319,8 +319,8 @@ error, working, done, idle).
   and `dissonauro alert` take the same flags (else `DZ_THEME`, `DZ_ICONS`, then
   macchiato and nerd).
 - **Hidden.** Update's `dz-update-…` sessions are not listed by the navigatrs,
-  the search or the session counts (docs/navigatrs.md, "Where the data
-  comes from"). The watcher has no session to hide.
+  the search, the session counts or the `1`–`9` numbers (docs/navigatrs.md,
+  "Where the data comes from"). The watcher has no session to hide.
 - **One per server.** The watcher holds a lock file (`watch.lock`) in the
   state dir (where `last.json` is), and writes its pid into it, so a second
   one exits with "already on". The row reads the lock too: a watcher that died
