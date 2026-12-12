@@ -99,7 +99,7 @@ Rows marked "app action, not checked in a sandbox" name app actions taken from t
 - Tap `p panes` in the bar: the panes layer opens in the bar; tap `split right`: it runs and the overlay closes.
 - Tap `? more` on a layer: the whole list shows in the panel; `esc` goes back to the bar on the same layer.
 - Press `j`: the places navigatr opens in the panel, a framed float in the middle; `esc` gives the bar back.
-- Press `?` on the root: the keys sheet opens in the panel; `esc` gives the bar back.
+- Tap `? more` on the root: the root's whole list shows in the panel (`go to`, `layers`, `tools`), footer `/ search`; `?` in it opens the keys sheet, `esc` gives the bar back.
 - Press `s`, then `n`: the name prompt opens in the panel; `esc` cancels and the bar comes back.
 - Config `r` with a broken init.lua: the message line shows in red across the whole strip; tap the strip: the message clears and the keys come back.
 - Config `r` with a good init.lua: `config reloaded` shows across the strip; tap it: the note clears and nothing runs (no layer opens, no split under it).
@@ -122,3 +122,11 @@ Rows marked "app action, not checked in a sandbox" name app actions taken from t
 - On a keyboard, press `esc` in the float: it closes, and a later alert opens a float again.
 - In the overlay, tap the `agent alerts` row: the message line says `agent alerts off`, the row reads `off`; tap it again: `agent alerts on`.
 - Turn the watcher off, block an agent: no float opens and no tab is marked.
+
+## Fix A: typed query, bar root, root icons (review batch A)
+
+- Press `/` on the root, type `split`, press `↓`: the cursor moves to the second row; `enter` runs that row (on the Mac, iPad and iPhone).
+- Press `j`, `/`, type `e`, press `↓`, then `enter`: the second match is jumped to, not the first.
+- Press `/` in a layer, type a letter, press `↓`: the list scrolls, as it did before; the cursor does not move (layers have none).
+- With `style = "bar"`, tap `? more` on the root: the root fills the panel with `go to`, `layers` and `tools`, and the footer reads `/ search`; `?` shows the keys sheet; `esc` gives the bar back, and the overlay stays open.
+- With the Nerd Font icons, the root's `tools` section shows a terminal glyph on `scratch` and a bell on `agent alerts`, and `go to` shows an arrow before `back`; with `setup{ icons = "plain" }` none of them shows.

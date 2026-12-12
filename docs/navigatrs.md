@@ -100,8 +100,10 @@ the session's, the tab's, and the agent's app and msg are each matched on
 their own, never joined with the drawn row. The matched characters are drawn
 in the key colour, bold.
 
-- The cursor goes to the best match as the query changes. `enter` runs it at
-  once, as it does on a pane row: it jumps while the query is typed.
+- The cursor goes to the best match as the query changes. `↑` `↓` (or `ctrl+p`
+  `ctrl+n`) move it to the next match while the query is typed. `enter` runs
+  the cursor's row at once, as it does on a pane row: it jumps while the query
+  is typed.
 - Servers that are still loading or unreachable are not listed while filtering.
 - Clearing the query (`esc`) brings the tree back with its folds.
 

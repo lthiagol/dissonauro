@@ -153,6 +153,11 @@ func (m *Model) key(k string, msg tea.KeyMsg) tea.Cmd {
 			return cmd
 		}
 	}
+	if m.filtering {
+		if cmd, ok := m.typingMove(k); ok {
+			return cmd
+		}
+	}
 	if m.scroll(k) {
 		return nil
 	}
@@ -231,7 +236,7 @@ func (m *Model) escape() tea.Cmd {
 	switch {
 	case m.filter != "":
 		m.setFilter("")
-	case !m.onRoot():
+	case !m.onRoot() || m.expanded:
 		m.back()
 	default:
 		return m.close()
@@ -245,7 +250,7 @@ func (m *Model) onRoot() bool { return m.layer == nil && m.nav == nil && !m.help
 // back returns to the root, which is read again (managr's rule: the root
 // shows where the focus is now). The host picker goes back to its layer.
 func (m *Model) back() {
-	if m.onRoot() {
+	if m.onRoot() && !m.expanded {
 		return
 	}
 	switch {
@@ -286,6 +291,22 @@ func (m *Model) filterKey(k string, msg tea.KeyMsg) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+// typingMove moves a navigatr's cursor while its query is typed: up and down
+// (ctrl+p and ctrl+n) move it to the row above or below, as j and k cannot,
+// they are letters of the query. The scroll keys still scroll.
+func (m *Model) typingMove(k string) (tea.Cmd, bool) {
+	if m.nav == nil {
+		return nil, false
+	}
+	switch k {
+	case "up", "ctrl+p":
+		return m.navKeyMove("up"), true
+	case "down", "ctrl+n":
+		return m.navKeyMove("down"), true
+	}
+	return nil, false
 }
 
 func (m *Model) setFilter(q string) {
@@ -329,7 +350,10 @@ func (m *Model) clampOffset() {
 
 // press runs the item (or opens the layer) on key k of this screen.
 func (m *Model) press(k string) tea.Cmd {
-	if m.layer != nil && k == "?" && m.Bar {
+	// In bar style "?" on the bar's own screen, a layer or the root, opens its
+	// full list in the panel (the "? more" mark). On the root's panel "?" is
+	// the keys sheet.
+	if m.Bar && k == "?" && (m.layer != nil || m.onRoot() && !m.expanded) {
 		m.expanded = true
 		return nil
 	}
@@ -348,6 +372,8 @@ func (m *Model) press(k string) tea.Cmd {
 		for i := range m.root.Layers {
 			if m.root.Layers[i].Key == k {
 				m.layer = &m.root.Layers[i]
+				// The root's full list was for the root; the layer opens on the bar.
+				m.expanded = false
 				m.setFilter("")
 				m.msg = ""
 				return nil

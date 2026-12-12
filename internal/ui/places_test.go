@@ -190,6 +190,33 @@ func TestFilterEnterJumpsWhileTyping(t *testing.T) {
 	}
 }
 
+// While the query is typed, down moves the cursor to the next match, and enter
+// runs the row it is on, not the best match.
+func TestFilterDownMovesTheCursorBeforeEnter(t *testing.T) {
+	m, f := placesModel(t, false)
+	openPlaces(t, m)
+	f.Responses["session.list_clients"] = `{"clients":[{"client_id":"app1","info":{"kind":"app"}}]}`
+	press(m, "/")
+	typeText(m, "e")
+	rows := m.navRows()
+	if len(rows) < 2 {
+		t.Fatalf("want two matches, got %d", len(rows))
+	}
+	press(m, "down")
+	if cursorID(m) != rows[1].id {
+		t.Fatalf("cursor %q, want the second match %q", cursorID(m), rows[1].id)
+	}
+	f.Calls = nil
+	press(m, "enter")
+	var focused bool
+	for _, c := range f.Calls {
+		focused = focused || c.Method == "session.focus_block" && c.Args["block_id"] == rows[1].place.Block
+	}
+	if !focused {
+		t.Fatalf("enter did not jump to %q: calls %#v", rows[1].place.Block, f.Calls)
+	}
+}
+
 // A host with no endpoint is one row that says so.
 func TestPlacesShowAHostWithNoEndpoint(t *testing.T) {
 	m, _ := placesModel(t, false)

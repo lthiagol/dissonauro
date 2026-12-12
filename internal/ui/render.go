@@ -117,7 +117,7 @@ func (m *Model) sections() []section {
 	sessions, agents := m.rootHints()
 	goTo := []row{{key: "j", label: icons.Prefix("places") + "places", hint: sessions},
 		{key: "a", label: icons.Prefix("agents") + "agents", hint: agents},
-		{key: "tab", label: "back", hint: m.backHint()}}
+		{key: "tab", label: icons.Prefix("back") + "back", hint: m.backHint()}}
 	return []section{{"go to", goTo}, {"layers", ls}, {"tools", ts}}
 }
 
@@ -288,16 +288,22 @@ func (m *Model) footer() []string {
 		return []string{"enter keep", "esc clear"}
 	}
 	esc := "esc close"
+	back := !m.onRoot() || m.expanded
 	if m.filter != "" {
 		esc = "esc clear filter"
-	} else if !m.onRoot() {
+	} else if back {
 		esc = "esc back"
 	}
 	f := []string{esc}
-	if !m.onRoot() {
+	if back {
 		f = append(f, "⌫ back")
 	}
-	return append(f, "/ filter", "ctrl+c close")
+	// On the root, / opens the search; elsewhere it filters the list.
+	slash := "/ filter"
+	if m.onRoot() {
+		slash = "/ search"
+	}
+	return append(f, slash, "ctrl+c close")
 }
 
 // tail is what goes under the list: the filter and the message.

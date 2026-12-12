@@ -23,6 +23,7 @@ func TestNerdRootIcons(t *testing.T) {
 	has(t, m, "j  "+n["places"]+" places", "a  "+n["agents"]+" agents",
 		"n  "+n["navigation"]+" navigation", "f  "+n["floats"]+" floats",
 		"l  "+n["lazygit"]+" lazygit", "d  "+n["lazydocker"]+" lazydocker")
+	has(t, m, "`  "+n["scratch"]+" scratch", "w  "+n["agent alerts"]+" agent alerts", "tab  "+n["back"]+" back")
 	// The hints still line up: icons are one cell, as the layout measures.
 	if c1, c2 := colOf(t, m, "move focus"), colOf(t, m, "split, close"); c1 != c2 {
 		t.Errorf("hints at columns %d and %d", c1, c2)

@@ -368,9 +368,11 @@ with no query it is in that order. The panes are the root's read of every
 server, taken when the overlay opened (docs/navigatrs.md, "Root"): a server
 that answers after `/` joins the list.
 
-`enter`, while the query is typed or after, runs the cursor's row, or a tap
-does: an action runs as its key does (an item that asks, asks; a `↻` item
-keeps the search open), a pane jumps there as in places.
+While the query is typed, `↑` `↓` (or `ctrl+p` `ctrl+n`) move the cursor to the
+row above or below; `pgup` `pgdn` scroll. `enter`, while the query is typed or
+after, runs the cursor's row, or a tap does: an action runs as its key does (an
+item that asks, asks; a `↻` item keeps the search open), a pane jumps there as
+in places.
 `esc` clears the query, else goes back to the root.
 
 ## Native keys
@@ -417,7 +419,7 @@ wheel).
   (asking first if the item asks); a row of the host picker picks that host.
 - The wheel scrolls the list a row at a time.
 - The footer's parts are clickable and do what their key does (`esc back` /
-  `esc close`, `⌫ back`, `/ filter`, `ctrl+c close`).
+  `esc close`, `⌫ back`, `/ filter` (`/ search` on the root), `ctrl+c close`).
 - Clicks on blank space, headings, the context line and the borders do
   nothing. In the input prompt and the y/n confirm, clicks do nothing: keys
   only.
@@ -489,8 +491,10 @@ of the tab.
   is the launcher's bounds.
 - **The panel instead.** A navigatr (places, agents, search), a prompt or
   confirm, the `?` sheet, and a layer's full list take the panel. On the root
-  `?` opens the sheet; on a layer `?` (the `? more` mark) opens the layer's
-  whole list in the panel, and `esc` goes back to the bar on the same layer.
+  `?` (the `? more` mark) opens the root's whole list in the panel; in the
+  panel `?` opens the keys sheet. On a layer `?` (the `? more` mark) opens the
+  layer's whole list in the panel. `esc` goes back to the bar on the same
+  screen (the root's panel too, not the overlay's close).
   The overlay resizes its own float (`session.resize_layer`) to the panel's
   bounds while the panel shows, and back to the bar's bounds (`DZ_BAR_BOUNDS`)
   when the screen returns.

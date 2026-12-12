@@ -46,6 +46,28 @@ func TestRootSearchRanksActions(t *testing.T) {
 	lacks(t, m, "navigation › focus")
 }
 
+// While the query is typed, down and ctrl+n move the cursor to the next
+// match, up and ctrl+p back; the query keeps its letters.
+func TestRootSearchArrowsMoveTheCursorWhileTyping(t *testing.T) {
+	m, _ := placesModel(t, false)
+	openSearch(t, m)
+	typeText(m, "split")
+	rows := m.navRows()
+	if len(rows) < 3 {
+		t.Fatalf("want three matches, got %d", len(rows))
+	}
+	for _, step := range []struct {
+		key  string
+		want int
+	}{{"down", 1}, {"ctrl+n", 2}, {"up", 1}, {"ctrl+p", 0}} {
+		press(m, step.key)
+		if cursorID(m) != rows[step.want].id {
+			t.Fatalf("after %s the cursor is %q, want row %d %q", step.key, cursorID(m), step.want, rows[step.want].id)
+		}
+	}
+	has(t, m, "/split")
+}
+
 func TestRootSearchEnterRunsTheCursorRow(t *testing.T) {
 	m, f := placesModel(t, false)
 	f.Responses["session.new_split"] = `{"block_ids":["block:new"]}`

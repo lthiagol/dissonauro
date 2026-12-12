@@ -182,6 +182,54 @@ func TestBarMoreOpensTheFullListAndEscGoesBack(t *testing.T) {
 	}
 }
 
+// The bar's "? more" on the root opens the root's full list in the panel, not
+// the keys sheet; in the panel "?" opens the sheet, and esc goes back to the bar.
+func TestBarRootMoreOpensTheRootInThePanel(t *testing.T) {
+	m, _ := barModel(t, 40, 3)
+	tap(m, barCol(t, m, 2, "? more"), 2)
+	if !m.expanded || m.help {
+		t.Fatalf("expanded %v, help %v: the mark should open the root in the panel", m.expanded, m.help)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
+	has(t, m, "╭─ dissonauro ─", "go to", "layers", "esc back", "/ search")
+	press(m, "?")
+	if !m.help {
+		t.Fatal("? in the panel did not open the keys sheet")
+	}
+	press(m, "esc")
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 3})
+	if m.expanded || m.help {
+		t.Errorf("esc did not go back to the bar: expanded %v, help %v", m.expanded, m.help)
+	}
+	if strings.Contains(m.View(), "╭") {
+		t.Errorf("esc did not give the bar back:\n%s", m.View())
+	}
+}
+
+// A layer picked from the root's full list opens on the bar, as from the bar.
+func TestBarLayerPickedFromTheExpandedRootOpensOnTheBar(t *testing.T) {
+	m, _ := barModel(t, 40, 3)
+	press(m, "?")
+	press(m, "p")
+	if m.layer == nil || m.expanded {
+		t.Fatalf("layer %v, expanded %v: the layer should open on the bar", m.layer, m.expanded)
+	}
+	if strings.Contains(m.View(), "╭") {
+		t.Errorf("the layer is not the bar:\n%s", m.View())
+	}
+}
+
+func TestBarEscLeavesTheExpandedRootNotTheOverlay(t *testing.T) {
+	m, _ := barModel(t, 40, 3)
+	press(m, "?")
+	if !m.expanded {
+		t.Fatal("? on the bar's root did not open the full list")
+	}
+	if quits(press(m, "esc")) || m.expanded {
+		t.Errorf("esc on the expanded root: quit %v, expanded %v", m.Done, m.expanded)
+	}
+}
+
 func TestBarNavigatrSwitchesTheFloatToThePanel(t *testing.T) {
 	m, f := barModel(t, 60, 3)
 	press(m, "j")

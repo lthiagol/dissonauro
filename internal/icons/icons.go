@@ -36,15 +36,18 @@ type Set map[string]string
 // nf- name beside each is what to look for when tweaking one.
 var Nerd = Set{
 	// root rows
-	"places":     "",          // nf-fa-map_marker
-	"agents":     "\U000f06a9", // nf-md-robot
-	"navigation": "",          // nf-fa-compass
-	"panes":      "",          // nf-fa-columns
-	"sessions":   "",          // nf-fa-desktop
-	"tabs":       "\U000f04e9", // nf-md-tab
-	"floats":     "",          // nf-fa-clone
-	"hosts":      "\uf233",     // nf-fa-server
-	"config":     "\uf013",     // nf-fa-cog
+	"places":       "",          // nf-fa-map_marker
+	"agents":       "\U000f06a9", // nf-md-robot
+	"navigation":   "",          // nf-fa-compass
+	"panes":        "",          // nf-fa-columns
+	"sessions":     "",          // nf-fa-desktop
+	"tabs":         "\U000f04e9", // nf-md-tab
+	"floats":       "",          // nf-fa-clone
+	"hosts":        "\uf233",     // nf-fa-server
+	"config":       "\uf013",     // nf-fa-cog
+	"back":         "\uf060",     // nf-fa-arrow_left
+	"scratch":      "\uf120",     // nf-fa-terminal
+	"agent alerts": "\uf0f3",     // nf-fa-bell
 	// tools
 	"lazygit":    "", // nf-dev-git
 	"btop":       "", // nf-fa-tachometer
@@ -69,6 +72,7 @@ var Nerd = Set{
 var Plain = Set{
 	"places": "", "agents": "", "navigation": "", "panes": "", "sessions": "", "tabs": "", "floats": "",
 	"hosts": "", "config": "",
+	"back": "", "scratch": "", "agent alerts": "",
 	"lazygit": "", "btop": "", "yazi": "", "hunk": "", "lazydocker": "",
 	Server: "", Sess: "", Tab: "", Pane: "", Float: "",
 	Blocked: "◉",

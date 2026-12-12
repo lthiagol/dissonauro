@@ -56,8 +56,14 @@ func keyMsg(k string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyCtrlA}
 	case "ctrl+u":
 		return tea.KeyMsg{Type: tea.KeyCtrlU}
+	case "up":
+		return tea.KeyMsg{Type: tea.KeyUp}
 	case "down":
 		return tea.KeyMsg{Type: tea.KeyDown}
+	case "ctrl+n":
+		return tea.KeyMsg{Type: tea.KeyCtrlN}
+	case "ctrl+p":
+		return tea.KeyMsg{Type: tea.KeyCtrlP}
 	case "pgdown":
 		return tea.KeyMsg{Type: tea.KeyPgDown}
 	}
@@ -121,7 +127,8 @@ func TestRootShowsContextSectionsAndFooter(t *testing.T) {
 	m, _ := newModel(t, 90, 30)
 	has(t, m, "two › Window bf8058a4 › shell", "layers", "tools",
 		"n  navigation", "move focus, swap panes", "l  lazygit", "L in a split",
-		"esc close · / filter · ctrl+c close", "╭", "╯")
+		"esc close · / search · ctrl+c close", "╭", "╯")
+	lacks(t, m, "/ filter")
 	lacks(t, m, "⌫ back")
 	for i, l := range strings.Split(m.View(), "\n") {
 		if w := len([]rune(l)); w != 90 {
