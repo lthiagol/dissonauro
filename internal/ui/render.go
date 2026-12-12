@@ -64,9 +64,7 @@ func (m *Model) sections() []section {
 				out = append(out, section{title: it.Section})
 			}
 			r := row{key: it.Key, label: it.Desc}
-			if it.Repeat {
-				r.hint = "↻"
-			}
+			r.hint = m.itemHint(it)
 			out[i].rows = append(out[i].rows, r)
 		}
 		return out
@@ -105,8 +103,16 @@ func (m *Model) body() []line {
 	if m.nav != nil {
 		return m.navLines()
 	}
+	if m.help {
+		return m.helpLines()
+	}
+	return m.sectionLines(m.sections())
+}
+
+// sectionLines draws the rows of secs that match the filter, each section
+// under its heading; a section with no matching row is not drawn.
+func (m *Model) sectionLines(secs []section) []line {
 	cw := m.contentWidth()
-	secs := m.sections()
 	labelW := 0
 	for _, s := range secs {
 		for _, r := range s.rows {
@@ -206,7 +212,7 @@ func cut(s string, w int) string { return ansi.Truncate(s, max(w, 0), "") }
 // blank line, or a layer's hint.
 func (m *Model) header() []string {
 	cw := m.contentWidth()
-	if m.nav != nil {
+	if m.nav != nil || m.help {
 		return nil
 	}
 	if m.layer != nil {
@@ -255,11 +261,11 @@ func (m *Model) footer() []string {
 	esc := "esc close"
 	if m.filter != "" {
 		esc = "esc clear filter"
-	} else if m.layer != nil || m.nav != nil {
+	} else if !m.onRoot() {
 		esc = "esc back"
 	}
 	f := []string{esc}
-	if m.layer != nil || m.nav != nil {
+	if !m.onRoot() {
 		f = append(f, "⌫ back")
 	}
 	return append(f, "/ filter", "ctrl+c close")
@@ -385,6 +391,8 @@ func (m *Model) crumb() string {
 		return "dissonauro › agents"
 	case m.nav != nil:
 		return "dissonauro › places"
+	case m.help:
+		return "dissonauro › keys"
 	case m.layer != nil:
 		return "dissonauro › " + m.layer.Title
 	}

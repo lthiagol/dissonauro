@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/lthiagol/dissonauro/internal/actions"
+	"github.com/lthiagol/dissonauro/internal/keys"
 	"github.com/lthiagol/dissonauro/internal/view"
 )
 
@@ -44,7 +45,10 @@ type Item struct {
 	Current Current
 	// Layer, when set, opens that layer instead of running an action.
 	Layer string
-	Run   actions.Func
+	// Native is the Rex action this item mirrors, whose first binding the
+	// overlay shows beside it; zero when Rex has no such action.
+	Native keys.Native
+	Run    actions.Func
 }
 
 // Closes reports whether the item closes the overlay when it succeeds.
@@ -115,6 +119,11 @@ func digits(section, desc string, repeat bool, f func(int) actions.Func) []Item 
 	return items
 }
 
+// split is Rex's pane.split in one direction.
+func split(direction string) keys.Native {
+	return keys.Native{Action: "pane.split", Args: map[string]string{"direction": direction}}
+}
+
 // All are the layers the root opens, in root order.
 func All() []Layer {
 	return []Layer{
@@ -140,15 +149,15 @@ func All() []Layer {
 			ID: "panes", Key: "p", Title: "panes",
 			Hint: "split, close, zoom, resize and rename",
 			Items: []Item{
-				{Key: "v", Section: "split", Desc: "split right", Run: actions.SplitRight},
-				{Key: "s", Section: "split", Desc: "split down", Run: actions.SplitDown},
+				{Key: "v", Section: "split", Desc: "split right", Native: split("right"), Run: actions.SplitRight},
+				{Key: "s", Section: "split", Desc: "split down", Native: split("down"), Run: actions.SplitDown},
 				{Key: "f", Section: "move", Desc: "float this pane", Run: actions.FloatPane},
 				{Key: "h", Section: "size", Desc: "resize left", Repeat: true, Run: actions.Resize(view.Left)},
 				{Key: "j", Section: "size", Desc: "resize down", Repeat: true, Run: actions.Resize(view.Down)},
 				{Key: "k", Section: "size", Desc: "resize up", Repeat: true, Run: actions.Resize(view.Up)},
 				{Key: "l", Section: "size", Desc: "resize right", Repeat: true, Run: actions.Resize(view.Right)},
-				{Key: "x", Section: "pane", Desc: "close pane", Run: actions.ClosePane},
-				{Key: "z", Section: "pane", Desc: "zoom / unzoom", Run: actions.Zoom},
+				{Key: "x", Section: "pane", Desc: "close pane", Native: keys.Native{Action: "pane.close"}, Run: actions.ClosePane},
+				{Key: "z", Section: "pane", Desc: "zoom / unzoom", Native: keys.Native{Action: "pane.zoom"}, Run: actions.Zoom},
 				{Key: "n", Section: "pane", Desc: "rename pane", Ask: AskText, Prompt: "pane name", Current: CurrentPane, Run: actions.RenamePane},
 				{Key: "c", Section: "pane", Desc: "clear pane", Run: actions.ClearPane},
 			},

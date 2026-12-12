@@ -14,6 +14,7 @@ import (
 
 	"github.com/lthiagol/dissonauro/internal/actions"
 	"github.com/lthiagol/dissonauro/internal/icons"
+	"github.com/lthiagol/dissonauro/internal/keys"
 	"github.com/lthiagol/dissonauro/internal/layers"
 	"github.com/lthiagol/dissonauro/internal/places"
 	"github.com/lthiagol/dissonauro/internal/rex"
@@ -91,6 +92,9 @@ func overlay(args []string) int {
 	// The launcher sets DZ_PASSTHROUGH=ctrl+a when the leader is ctrl+a, so
 	// a ctrl+a pressed in the overlay reaches the target (docs/overlay.md).
 	m.PassCtrlA = os.Getenv("DZ_PASSTHROUGH") == "ctrl+a"
+	// The launcher passes the app's keymap in DZ_KEYMAP when the app has one
+	// (docs/overlay.md, "Native keys"); anything else is ignored.
+	m.AppKeymap = keys.FromApp(os.Getenv("DZ_KEYMAP"))
 	// The navigatrs read this server's hosts list, or DZ_HOSTS_FILE (tests).
 	hostsFile := os.Getenv("DZ_HOSTS_FILE")
 	m.Hosts = func() ([]places.Host, error) { return places.Hosts(hostsFile, update.CLIRex) }

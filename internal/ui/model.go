@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/lthiagol/dissonauro/internal/actions"
+	"github.com/lthiagol/dissonauro/internal/keys"
 	"github.com/lthiagol/dissonauro/internal/layers"
 	"github.com/lthiagol/dissonauro/internal/places"
 	"github.com/lthiagol/dissonauro/internal/view"
@@ -32,6 +33,15 @@ type Model struct {
 	// hints is the read of all servers started when the overlay opens, for
 	// the root's go to hints (docs/navigatrs.md, "Root").
 	hints *navigatr
+	// keymap is Rex's keymap, read when the overlay opens (keymap.go): nil
+	// until the read answers, keymapErr if it failed.
+	keymap    *keys.Keymap
+	keymapErr error
+	// AppKeymap is the device app's keymap the launcher passed (DZ_KEYMAP),
+	// nil when there is none; its bindings are merged before the server's.
+	AppKeymap *keys.Keymap
+	// help is set while the ? sheet of every binding is open.
+	help bool
 	// Hosts lists the other servers for the navigatrs; nil reads this
 	// server only.
 	Hosts func() ([]places.Host, error)
@@ -79,7 +89,7 @@ func VersionMismatch(launcher, binary string) string {
 func (m *Model) Init() tea.Cmd {
 	n, cmd := m.readAll()
 	m.hints = n
-	return cmd
+	return tea.Batch(cmd, m.readKeymap())
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -93,6 +103,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.mouse(msg)
 	case serverMsg, hostsMsg:
 		return m, m.arrived(msg)
+	case keymapMsg:
+		m.keymapArrived(msg)
 	}
 	return m, nil
 }
@@ -128,6 +140,10 @@ func (m *Model) key(k string, msg tea.KeyMsg) tea.Cmd {
 	case "/":
 		m.filtering = true
 		m.msg = ""
+		return nil
+	}
+	// The sheet only reads: its keys are not the root's.
+	if m.help {
 		return nil
 	}
 	return m.press(k)
@@ -181,7 +197,7 @@ func (m *Model) escape() tea.Cmd {
 	switch {
 	case m.filter != "":
 		m.setFilter("")
-	case m.layer != nil || m.nav != nil:
+	case !m.onRoot():
 		m.back()
 	default:
 		return m.close()
@@ -189,13 +205,16 @@ func (m *Model) escape() tea.Cmd {
 	return nil
 }
 
+// onRoot is whether the root is the screen: no layer, navigatr or sheet open.
+func (m *Model) onRoot() bool { return m.layer == nil && m.nav == nil && !m.help }
+
 // back returns to the root, which is read again (managr's rule: the root
 // shows where the focus is now).
 func (m *Model) back() {
-	if m.layer == nil && m.nav == nil {
+	if m.onRoot() {
 		return
 	}
-	m.layer, m.nav = nil, nil
+	m.layer, m.nav, m.help = nil, nil, false
 	m.setFilter("")
 	m.msg = ""
 	m.reread()
@@ -257,6 +276,9 @@ func (m *Model) press(k string) tea.Cmd {
 			return m.openPlaces()
 		case "a":
 			return m.openNav(true)
+		case "?":
+			m.openHelp()
+			return nil
 		}
 		for i := range m.root.Layers {
 			if m.root.Layers[i].Key == k {

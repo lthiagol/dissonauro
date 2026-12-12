@@ -78,15 +78,66 @@ function O.script(dz, block_id, version, icons, theme)
   return table.concat(lines, "\n")
 end
 
+-- KEYMAP_MAX is the largest keymap the launcher passes on (docs/overlay.md,
+-- "Native keys"); a bigger one is left out.
+local KEYMAP_MAX = 64 * 1024
+
+-- named_actions are the actions of answer that the bindings name, as name,
+-- title and category: the overlay needs no more, and a catalogue's
+-- descriptions and schemas would only make the keymap too big. nil when no
+-- binding names one, so the answer has no actions field.
+local function named_actions(bindings, actions)
+  if type(actions) ~= "table" then
+    return nil
+  end
+  local named = {}
+  for _, b in ipairs(bindings) do
+    if type(b.action) == "string" then
+      named[b.action] = true
+    end
+  end
+  local out = {}
+  for _, a in ipairs(actions) do
+    if type(a) == "table" and named[a.name] then
+      table.insert(out, { name = a.name, title = a.title, category = a.category })
+    end
+  end
+  if #out == 0 then
+    return nil
+  end
+  return out
+end
+
+-- app_keymap is the device app's own keymap as compact JSON, for DZ_KEYMAP:
+-- the answer of client.keymap to this launcher, which runs inside the app, so
+-- it can hold the app's own shortcuts. Its bindings, and the actions they name.
+-- nil when the call fails, has no bindings, does not encode, or is over
+-- KEYMAP_MAX. Nothing is said about it: the overlay works without it.
+function O.app_keymap()
+  local res, err = rex.call("client.keymap", {})
+  if err ~= nil or type(res) ~= "table" or type(res.bindings) ~= "table" or #res.bindings == 0 then
+    return nil
+  end
+  local keymap = { bindings = res.bindings, actions = named_actions(res.bindings, res.actions) }
+  local ok, json = pcall(rex.json.encode, keymap)
+  if not ok or type(json) ~= "string" or #json > KEYMAP_MAX then
+    return nil
+  end
+  return json
+end
+
 -- env is the float's environment: the test's env, plus DZ_PASSTHROUGH=ctrl+a
 -- when the leader is ctrl+a, so the overlay types a ctrl+a into the pane when
--- it is pressed in the overlay (docs/overlay.md, "Leader"). An env var, not a
--- flag, so an older binary that does not know it still starts. nil when there
--- is none.
-function O.env(passthrough, test_env)
+-- it is pressed in the overlay (docs/overlay.md, "Leader"), and DZ_KEYMAP when
+-- keymap (app_keymap) is given. Env vars, not flags, so an older binary that
+-- does not know them still starts. nil when there is none.
+function O.env(passthrough, test_env, keymap)
   local env = util.merge({}, test_env)
   if passthrough then
     env.DZ_PASSTHROUGH = "ctrl+a"
+  end
+  if keymap then
+    env.DZ_KEYMAP = keymap
   end
   if next(env) == nil then
     return nil
@@ -148,6 +199,7 @@ function O.open(ctx, bounds, icons, theme, passthrough, test)
     end
   end
   local script = O.script(test.program or "dissonauro", ctx.block_id, O.VERSION, icons, theme)
+  local keymap = O.app_keymap()
   return util.must(rex.session.new_layer({
     window_id = win.window_id,
     bounds = bounds,
@@ -158,7 +210,7 @@ function O.open(ctx, bounds, icons, theme, passthrough, test)
         label = O.LABEL,
         options = {
           command = { "sh", "-c", script },
-          env = O.env(passthrough, test.env),
+          env = O.env(passthrough, test.env, keymap),
         },
       },
     },

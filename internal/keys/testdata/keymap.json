@@ -1,0 +1,17 @@
+{
+  "bindings": [
+    {"keys": ["cmd+w"], "action": "pane.close", "source": "init.lua:6"},
+    {"keys": ["ctrl+g"], "action": "pane.zoom", "source": "init.lua:5"},
+    {"keys": ["shift+cmd+d"], "action": "pane.split", "args": {"direction": "down"}, "source": "init.lua:4"},
+    {"keys": ["cmd+d"], "action": "pane.split", "args": {"direction": "right"}, "source": "init.lua:3"},
+    {"keys": ["h"], "action": "pane.split", "args": {"direction": "left"}, "mode": "resize", "source": "init.lua:9"},
+    {"keys": ["ctrl+a"], "action": "dz_overlay", "source": "dissonauro/init.lua:41"}
+  ],
+  "diagnostics": [],
+  "actions": [
+    {"name": "dz_overlay", "kind": "lua", "title": "Managr", "category": "Managr", "source": "dissonauro/init.lua:35"},
+    {"name": "com.superlogical.terminal.clear", "kind": "block", "title": "Clear Terminal", "category": "Pane"},
+    {"name": "com.superlogical.terminal.write", "kind": "block", "title": null, "category": null}
+  ],
+  "config": {"path": "init.lua", "exists": true, "generation": 2}
+}

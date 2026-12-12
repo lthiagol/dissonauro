@@ -31,8 +31,11 @@ trap cleanup EXIT
 # PATH; overlay_test (test-only) points it at the test binary and this server.
 # icons = "plain" makes the launcher pass --icons plain: the agent checks
 # below look for the plain symbols.
+# cmd+d is bound to Rex's split right, so the overlay's split right row ends
+# with its key (the native keys check below).
 # The line ends in the install mark, so install keeps it instead of adding one.
 cat > "$dir/init.lua" <<EOF
+rex.bind("cmd+d", "pane.split", { direction = "right" })
 require("dissonauro").setup({ icons = "plain", overlay_test = { program = "$dir/bin/dissonauro", env = { REX_SERVER = "unix://$sock", DZ_HOSTS_FILE = "$dir/hosts" } } }) -- dissonauro
 EOF
 echo "box unix://$sockb" > "$dir/hosts"
@@ -158,6 +161,26 @@ check "says where" "$(shows 'local › T')" yes
 rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null
 wait_for 5 overlays 0 && ok "ctrl+c closes the agents navigatr" || bad "ctrl+c closes the agents navigatr"
 
+echo "native keys and the ? sheet"
+open_overlay
+rex "${X[@]}" send -b "$ob" p >/dev/null
+split_key() { screen | grep 'split right' | grep -q '⌘D' && echo yes || echo no; }
+wait_for 5 split_key yes && ok "the split right row ends with its key" || bad "the split right row ends with its key: $(screen)"
+rex "${X[@]}" send-key -b "$ob" esc >/dev/null
+rex "${X[@]}" send -b "$ob" '?' >/dev/null
+sheet_key() { screen | grep 'dz_overlay' | grep -q '⌃A' && echo yes || echo no; }
+wait_for 5 sheet_key yes && ok "? lists the overlay's own key" || bad "? lists the overlay's own key: $(screen)"
+check "? shows the split key too" "$(shows '⌘D')" yes
+# The launcher runs inside the server here, so the server's own answer is the
+# app's keymap too: every binding comes back as an app one.
+check "the app's bindings are marked" "$(shows '(app)')" yes
+rex "${X[@]}" send -b "$ob" '/' >/dev/null
+rex "${X[@]}" send -b "$ob" split >/dev/null
+sheet_split() { screen | grep -q 'pane.split' && ! screen | grep -q 'dz_overlay' && echo yes || echo no; }
+wait_for 5 sheet_split yes && ok "the sheet filters" || bad "the sheet filters: $(screen)"
+rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null
+wait_for 5 overlays 0 && ok "ctrl+c closes the sheet's overlay" || bad "ctrl+c closes the sheet's overlay: $(overlays) left"
+
 echo "launcher icons (lua)"
 # The launcher passes --icons plain only when plain is set, and setup
 # refuses another value; checked in plain Lua with rex stubbed out.
@@ -180,6 +203,7 @@ $1"); }
   float_env() { # setup argument -> "<leader> <DZ_PASSTHROUGH, or none>"
     lua_check 'local act, bound, req
 rex = { action = function(a) act = a end, bind = function(k, n) bound = { k, n } end,
+  call = function() return nil, "no app" end,
   session = { view = function() return { active_window_id = "w", windows = { { window_id = "w", layers = {} } } } end,
     new_layer = function(a) req = a return { block_ids = { "ov" } } end } }
 require("dissonauro").setup('"$1"')
@@ -189,6 +213,37 @@ print(bound[1] .. " " .. tostring(e and e.DZ_PASSTHROUGH or "none"))'
   }
   check "default leader is ctrl+a, its float passes it through" "$(float_env '{}')" "ctrl+a ctrl+a"
   check "a custom leader gets no passthrough" "$(float_env '{ leader = "f1" }')" "f1 none"
+  # The app's keymap: the launcher passes client.keymap's bindings to the float
+  # as DZ_KEYMAP when the app has any, and nothing when it has none, fails,
+  # does not encode, or is over 64 KiB. The stub encodes by counting bindings.
+  keymap_env() { # rex.call and json.encode bodies -> the DZ_KEYMAP the float gets, or none
+    lua_check 'local act, req
+rex = { action = function(a) act = a end, bind = function() end,
+  call = function(m) assert(m == "client.keymap") '"$1"' end,
+  json = { encode = '"$2"' },
+  session = { view = function() return { active_window_id = "w", windows = { { window_id = "w", layers = {} } } } end,
+    new_layer = function(a) req = a return { block_ids = { "ov" } } end } }
+require("dissonauro").setup({})
+act.run({ block_id = "b" })
+local e = req.layout.block.options.env
+print(e and e.DZ_KEYMAP or "none")'
+  }
+  one='{ bindings = { { keys = { "cmd+d" }, action = "pane.split" } } }'
+  check "the float gets the app's keymap as DZ_KEYMAP" "$(keymap_env "return $one, nil" 'function(t) return "{\"bindings\":" .. #t.bindings .. "}" end')" '{"bindings":1}'
+  check "no app keymap, no DZ_KEYMAP" "$(keymap_env 'return { bindings = {} }, nil' 'function(t) return "{}" end')" none
+  check "a failed call, no DZ_KEYMAP" "$(keymap_env 'return nil, "no answer"' 'function(t) return "{}" end')" none
+  check "an unencodable keymap, no DZ_KEYMAP" "$(keymap_env "return $one, nil" 'function(t) return nil, "bad" end')" none
+  check "a keymap over 64 KiB, no DZ_KEYMAP" "$(keymap_env "return $one, nil" 'function(t) return string.rep("x", 65537) end')" none
+  check "a keymap of 64 KiB is passed" "$(keymap_env "return $one, nil" 'function(t) return string.rep("x", 65536) end' | wc -c)" 65537
+  # The app's actions are only those the bindings name, as name, title and
+  # category: a catalogue's descriptions and schemas do not count against the
+  # 64 KiB, and an empty actions list is left out, not sent as {}.
+  two_actions='return { bindings = { { keys = { "cmd+d" }, action = "pane.split" } }, actions = { { name = "pane.split", title = "Split", category = "Pane", description = string.rep("d", 70000), args = { direction = "string" } }, { name = "other.action", title = "Other" } } }, nil'
+  summary='function(t) local s = "bindings=" .. #t.bindings .. " actions=" .. tostring(t.actions and #t.actions) for _, a in ipairs(t.actions or {}) do s = s .. " " .. a.name .. "/" .. tostring(a.title) .. "/" .. tostring(a.category) .. "/" .. tostring(a.description) end return s end'
+  check "the app's named actions go with their title and category" "$(keymap_env "$two_actions" "$summary")" 'bindings=1 actions=1 pane.split/Split/Pane/nil'
+  check "a large action description still gives DZ_KEYMAP" "$(keymap_env "$two_actions" 'function(t) local s = "bindings=" .. #t.bindings for _, a in ipairs(t.actions or {}) do s = s .. (a.description or "") end return s end')" 'bindings=1'
+  check "no named action, no actions field" "$(keymap_env 'return { bindings = { { keys = { "cmd+d" }, action = "pane.split" } }, actions = { { name = "other.action" } } }, nil' "$summary")" 'bindings=1 actions=nil'
+  check "no actions in the answer, no actions field" "$(keymap_env "return $one, nil" "$summary")" 'bindings=1 actions=nil'
   check "ctrl+a > space gets no passthrough" "$(float_env '{ leader = "ctrl+a > space" }')" "ctrl+a > space none"
   # The leader with a fake Rex that keeps layers and logs each call: "new <target>"
   # per overlay opened, "close <layer>", "focus <layer>", "block.event <block> ctrl+a"
@@ -197,6 +252,7 @@ print(bound[1] .. " " .. tostring(e and e.DZ_PASSTHROUGH or "none"))'
 local act, layers, log, seq, event_err = nil, {}, {}, 0, nil
 rex = { action = function(a) act = a end, bind = function() end,
   call = function(m, a)
+    if m == "client.keymap" then return {} end
     local p = a.event.payload
     local key = (p.key == "key_a" and p.mods == "ctrl" and p.action == "press") and "ctrl+a" or "?"
     log[#log + 1] = m .. " " .. a.block_id .. " " .. key

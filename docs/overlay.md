@@ -118,7 +118,8 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 
 | layer | key | does | API | |
 |---|---|---|---|---|
-| root | `j` | places navigatr (`go to` section, above `layers`, hint `N sessions`): every server's sessions, tabs and panes; `enter` / tap jumps there | see docs/navigatrs.md | |
+| root | `?` | every binding of Rex's keymap, filterable, read only (see Native keys) | `client.keymap` | |
+| | `j` | places navigatr (`go to` section, above `layers`, hint `N sessions`): every server's sessions, tabs and panes; `enter` / tap jumps there | see docs/navigatrs.md | |
 | | `a` | agents navigatr (`go to`, hint the agents by state, `◉1 ◐2`): every pane with an agent on every server, most urgent first; `enter` / tap jumps there | see docs/navigatrs.md | |
 | | `n` | navigation layer | | |
 | | `p` | panes layer | | |
@@ -172,6 +173,37 @@ argv, cwd the target's) ; a minimized one → `set_layer_state` normal + focus;
 a visible one → focus it. The overlay then exits without refocusing the target.
 A tool whose program is not on the overlay's PATH (`exec.LookPath`) is not
 listed (the overlay runs on the same machine as the tool).
+
+## Native keys
+
+Rex's own keys beside the overlay's actions. An item whose Rex action exists
+names it (`Native` in `internal/layers`: `pane.split` with `direction` right or
+down, `pane.close`, `pane.zoom`). Its row ends with the keys of the first
+binding of that action in the keymap, top of the stack first, drawn as a Mac
+draws them (`⌘D`, `⇧⌘D`, `⌃A`). A binding that only works in a mode does not
+count. An item with no such binding, or no Rex action, shows nothing.
+
+- The server's keymap is `client.keymap`, the answer of `rex keymap --json`. It
+  is read once, in the background, when the overlay opens: rows show no key
+  until it answers. It holds only the bindings of the server's init.lua, none
+  of the Rex apps' own shortcuts, so most rows show no key today.
+- The launcher adds the app's keymap. It runs inside the device's app, so when
+  it opens the overlay it calls `client.keymap` itself, and passes its bindings
+  and the actions they name (name, title, category only) as compact JSON in
+  `DZ_KEYMAP`, when the answer has bindings and the JSON is at most 64 KiB. The overlay merges those bindings first, source `app`; a server
+  binding with the same keys and action is left out. Without `DZ_KEYMAP`, or
+  with JSON that is not a keymap, the overlay shows the server's keys and says
+  nothing. Whether the app's own shortcuts are in that answer is unknown until
+  a Mac test (docs/manual-checks.md, u14).
+- `?` in the root opens the sheet: every binding of the keymap, grouped under
+  its action's category (`Actions` when it has none), each row
+  `keys  action  title  (source)`. `/` filters it (the keys as Rex spells them
+  too, so `cmd` finds the `⌘` rows). Scrolling works. The sheet runs nothing:
+  its keys do nothing but scroll, filter and go back (`esc`, `⌫`), and a tap
+  does nothing. `ctrl+c` closes. A binding's source is `app` for the app's
+  bindings, else where init.lua sets it (`init.lua:6`).
+- A failed read leaves the rows without keys, and its error is shown when `?`
+  opens. The app's keys still show then.
 
 ## Mouse
 
@@ -250,6 +282,7 @@ internal/rex/                Client interface + CLI implementation (exec `rex`)
 internal/view/               session.view types, tree walk, geometry (neighbour, split around a block)
 internal/actions/            one func per action, over rex.Client; returns what the UI does next
 internal/ui/                 bubbletea model, rendering, filter, scroll, input prompt
+internal/keys/               Rex's keymap (client.keymap): bindings, actions, Mac glyphs
 internal/layers/             the layer and item table above (data, not code paths)
 internal/places/             reads every server into servers › sessions › tabs › panes (no UI)
 internal/icons/              every symbol drawn, one table, two sets (Nerd, Plain)

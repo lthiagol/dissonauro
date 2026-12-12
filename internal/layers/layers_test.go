@@ -140,3 +140,25 @@ func TestEveryItemHasASection(t *testing.T) {
 		t.Error("sections are not the ones docs/overlay.md names")
 	}
 }
+
+func TestNativeMirrorsRexsActions(t *testing.T) {
+	// The Rex action each mirrored item names, and the direction split takes.
+	want := map[[2]string][2]string{
+		{"panes", "v"}: {"pane.split", "right"}, {"panes", "s"}: {"pane.split", "down"},
+		{"panes", "x"}: {"pane.close", ""}, {"panes", "z"}: {"pane.zoom", ""},
+	}
+	for _, l := range All() {
+		for _, it := range l.Items {
+			w, mirrored := want[[2]string{l.ID, it.Key}]
+			if !mirrored {
+				if it.Native.Action != "" {
+					t.Errorf("%s %s mirrors %q, want nothing", l.ID, it.Key, it.Native.Action)
+				}
+				continue
+			}
+			if it.Native.Action != w[0] || it.Native.Args["direction"] != w[1] {
+				t.Errorf("%s %s: native %+v, want %v", l.ID, it.Key, it.Native, w)
+			}
+		}
+	}
+}

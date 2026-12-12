@@ -68,6 +68,7 @@ make test        # runs the launcher and the overlay in a throwaway Rex server,
 | --- | --- |
 | `ctrl+a` | open the overlay |
 | `ctrl+a` `ctrl+a` | send a `ctrl+a` to the pane (start of line in a shell); `docs/overlay.md`, "Leader" |
+| `?` (overlay root) | every key binding of the server's config and the app's, filterable; read only (`docs/overlay.md`, "Native keys") |
 | command palette: "Managr" | the same, without a keyboard |
 
 On touch devices, tap a row to run it (Rex passes taps as mouse events).
