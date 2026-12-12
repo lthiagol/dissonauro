@@ -72,7 +72,7 @@ func (m *Model) agentRows() []navRow {
 					}
 					as = append(as, agentRow{agentRank(p.Agent.State), navRow{
 						id:   strings.Join([]string{fmt.Sprint(si), ss.ID, w.ID, p.BlockID}, "/"),
-						text: icons.State(p.Agent.State) + " " + name, hint: hint, stop: true,
+						text: name, state: p.Agent.State, hint: hint, stop: true,
 						place: slotPlace(slot, ss, p.BlockID)}})
 				}
 			}

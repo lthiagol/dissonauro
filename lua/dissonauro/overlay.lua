@@ -37,8 +37,9 @@ end
 -- overlay. A dev launcher, or a failed bootstrap, says so and waits for a key.
 -- DZ_BASE_URL points at another releases tree; only tests set it.
 -- icons "plain" adds `--icons plain`; nerd, the binary's default, adds
--- nothing, so a newer launcher still runs an older binary.
-function O.script(dz, block_id, version, icons)
+-- nothing, so a newer launcher still runs an older binary. theme "terminal"
+-- adds `--theme terminal`; macchiato, the binary's default, adds nothing.
+function O.script(dz, block_id, version, icons, theme)
   local q = sh_quote
   local lines = {
     "dz=" .. q(dz),
@@ -61,6 +62,9 @@ function O.script(dz, block_id, version, icons)
   if icons == "plain" then
     exec = exec .. " --icons plain"
   end
+  if theme == "terminal" then
+    exec = exec .. " --theme terminal"
+  end
   table.insert(lines, exec)
   return table.concat(lines, "\n")
 end
@@ -74,7 +78,7 @@ end
 -- given by path rather than through env.PATH; env.DZ_BASE_URL and
 -- env.DZ_BIN_DIR point a bootstrap at a fake release and a temp dir. Left nil, the block runs `dissonauro` from the login PATH
 -- (installing it first if missing) with the server's own environment.
-function O.open(ctx, bounds, icons, test)
+function O.open(ctx, bounds, icons, theme, test)
   test = test or {}
   local view = util.must(rex.session.view({}))
   local win = util.window_of(view, ctx.block_id)
@@ -85,7 +89,7 @@ function O.open(ctx, bounds, icons, test)
   if layer then
     return util.must(rex.session.set_layer_state({ layer_id = layer.layer_id, state = "normal", focus = true }))
   end
-  local script = O.script(test.program or "dissonauro", ctx.block_id, O.VERSION, icons)
+  local script = O.script(test.program or "dissonauro", ctx.block_id, O.VERSION, icons, theme)
   return util.must(rex.session.new_layer({
     window_id = win.window_id,
     bounds = bounds,

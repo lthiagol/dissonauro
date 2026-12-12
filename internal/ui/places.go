@@ -165,6 +165,9 @@ type navRow struct {
 	// text is the name; hint the dimmed part after it; icon goes before
 	// the name (icons.Prefix, "" in the plain set).
 	text, hint, icon string
+	// state is the agent state whose symbol goes before the name; hintState
+	// the one whose symbol goes before the hint.
+	state, hintState string
 	num              int
 	// stop: the cursor stops here (a pane, or a folded row).
 	stop, folded, foldable bool
@@ -265,7 +268,8 @@ func (m *Model) sessionRows(si int, slot serverSlot, ss places.Session, num, dep
 			target: si == 0 && p.BlockID == m.ctx.Target}
 		var hint []string
 		if p.Agent != nil {
-			hint = append(hint, icons.State(p.Agent.State)+" "+p.Agent.App)
+			r.hintState = p.Agent.State
+			hint = append(hint, p.Agent.App)
 		}
 		if p.Float {
 			hint = append(hint, "float")
@@ -369,10 +373,10 @@ func (m *Model) navLines() []line {
 		ls = append(ls, line{text: m.navLine(r, cw), row: r.id})
 	}
 	if len(ls) == 0 && m.filter != "" {
-		ls = append(ls, line{text: dim.Render(cut("nothing matches", cw))})
+		ls = append(ls, line{text: dimStyle().Render(cut("nothing matches", cw))})
 	}
 	if len(ls) == 0 && m.nav.agents {
-		ls = append(ls, line{text: dim.Render(cut("no agents", cw))})
+		ls = append(ls, line{text: dimStyle().Render(cut("no agents", cw))})
 	}
 	return ls
 }
@@ -393,21 +397,42 @@ func (m *Model) navLine(r navRow, cw int) string {
 	style := lipgloss.NewStyle()
 	switch {
 	case r.target:
-		style = accent.Underline(true)
+		style = accentStyle().Underline(true)
 	case r.dimmed:
-		style = dim
+		style = dimStyle()
 	case r.foldable && r.depth == 0 && len(m.nav.servers) > 1:
-		style = heading
+		style = headingStyle()
 	}
 	on := r.id == m.nav.cursor && r.stop
 	if on {
 		style = style.Reverse(true)
 	}
-	s := accent.Render(num) + strings.Repeat("  ", r.depth) + dim.Render(fold) + r.icon + style.Render(name)
-	if r.hint != "" {
-		s += "  " + dim.Render(r.hint)
+	mark := ""
+	if r.state != "" {
+		sym := stateStyle(r.state)
+		if on {
+			sym = sym.Reverse(true)
+		}
+		mark = sym.Render(icons.State(r.state)) + " "
+	}
+	s := keyStyle().Render(num) + strings.Repeat("  ", r.depth) + dimStyle().Render(fold) + r.icon + mark + style.Render(name)
+	if r.hint != "" || r.hintState != "" {
+		s += "  " + hintText(r)
 	}
 	return cut(s, cw)
+}
+
+// hintText is the dimmed hint, led by its agent state's symbol when it has one.
+func hintText(r navRow) string {
+	hint := dimStyle().Render(r.hint)
+	if r.hintState == "" {
+		return hint
+	}
+	sym := stateStyle(r.hintState).Render(icons.State(r.hintState))
+	if r.hint == "" {
+		return sym
+	}
+	return sym + " " + hint
 }
 
 // stops are the rows the cursor can be on, in order.

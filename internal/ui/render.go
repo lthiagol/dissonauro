@@ -9,15 +9,21 @@ import (
 
 	"github.com/lthiagol/dissonauro/internal/icons"
 	"github.com/lthiagol/dissonauro/internal/layers"
+	"github.com/lthiagol/dissonauro/internal/theme"
 )
 
-// Colours are ANSI 0–15, so the terminal's (Rex's) theme applies.
-var (
-	accent  = lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
-	dim     = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
-	heading = lipgloss.NewStyle().Bold(true)
-	errText = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-)
+// The styles of the palette's roles, read as each piece is drawn: the theme
+// is chosen before the first screen (theme.Use).
+
+func keyStyle() lipgloss.Style     { return theme.Fg(theme.Current().Key) }
+func accentStyle() lipgloss.Style  { return theme.Fg(theme.Current().Accent) }
+func headingStyle() lipgloss.Style { return theme.Fg(theme.Current().Heading).Bold(true) }
+func dimStyle() lipgloss.Style     { return theme.Fg(theme.Current().Dim) }
+func borderStyle() lipgloss.Style  { return theme.Fg(theme.Current().Border) }
+func errorStyle() lipgloss.Style   { return theme.Fg(theme.Current().Error) }
+
+// stateStyle colours an agent state's symbol.
+func stateStyle(state string) lipgloss.Style { return theme.Fg(theme.Current().StateColour(state)) }
 
 // row is one line of a list: key, label and hint in aligned columns.
 type row struct {
@@ -47,15 +53,23 @@ type section struct {
 
 func (m *Model) sections() []section {
 	if m.layer != nil {
-		var rows []row
+		// Items are grouped by section, in the order each section first comes.
+		var out []section
+		at := map[string]int{}
 		for _, it := range m.layer.Items {
+			i, ok := at[it.Section]
+			if !ok {
+				i = len(out)
+				at[it.Section] = i
+				out = append(out, section{title: it.Section})
+			}
 			r := row{key: it.Key, label: it.Desc}
 			if it.Repeat {
 				r.hint = "↻"
 			}
-			rows = append(rows, r)
+			out[i].rows = append(out[i].rows, r)
 		}
-		return []section{{rows: rows}}
+		return out
 	}
 	var ls, ts []row
 	for _, l := range m.root.Layers {
@@ -114,12 +128,12 @@ func (m *Model) body() []line {
 			lines = append(lines, line{})
 		}
 		if s.title != "" {
-			lines = append(lines, line{text: heading.Render(cut(s.title, cw))})
+			lines = append(lines, line{text: headingStyle().Render(cut(s.title, cw))})
 		}
 		lines = append(lines, rows...)
 	}
 	if len(lines) == 0 && m.filter != "" {
-		lines = append(lines, line{text: dim.Render(cut("nothing matches", cw))})
+		lines = append(lines, line{text: dimStyle().Render(cut("nothing matches", cw))})
 	}
 	return lines
 }
@@ -146,9 +160,9 @@ func fitRow(r row, labelW, cw int) string {
 			return lipgloss.Width(r.key)+2+lipgloss.Width(l) <= cw
 		})
 	}
-	s := accent.Render(r.key) + "  " + label
+	s := keyStyle().Render(r.key) + "  " + label
 	if hint != "" {
-		s += strings.Repeat(" ", labelW-lipgloss.Width(label)) + "  " + dim.Render(hint)
+		s += strings.Repeat(" ", labelW-lipgloss.Width(label)) + "  " + dimStyle().Render(hint)
 	}
 	return ansi.Truncate(s, cw, "")
 }
@@ -197,7 +211,7 @@ func (m *Model) header() []string {
 	}
 	if m.layer != nil {
 		if h := longestPrefix(phrases(m.layer.Hint), func(h string) bool { return lipgloss.Width(h) <= cw }); h != "" {
-			return []string{dim.Render(h), ""}
+			return []string{dimStyle().Render(h), ""}
 		}
 		return nil
 	}
@@ -274,7 +288,7 @@ func (m *Model) msgLines() []string {
 	}
 	var ls []string
 	for _, s := range strings.Split(ansi.Wrap(m.msg, m.contentWidth(), " "), "\n") {
-		ls = append(ls, errText.Render(s))
+		ls = append(ls, errorStyle().Render(s))
 	}
 	return ls
 }
@@ -347,36 +361,50 @@ func (m *Model) View() string {
 	if m.width < 4 || m.height < 2 {
 		return ""
 	}
-	title := ""
-	if m.layer != nil {
-		title = m.layer.Title
-	}
-	if m.nav != nil {
-		title = "places"
-		if m.nav.agents {
-			title = "agents"
-		}
-	}
 	lines, pos := m.inside()
 
-	out := []string{m.topBorder(title)}
+	out := []string{m.topBorder(m.crumb())}
 	cw := m.contentWidth()
-	side := dim.Render("│")
+	side := borderStyle().Render("│")
 	for _, ln := range lines {
 		l := ansi.Truncate(ln.text, cw, "")
 		out = append(out, side+" "+l+strings.Repeat(" ", cw-lipgloss.Width(l))+" "+side)
 	}
 	out = append(out, m.bottomBorder(pos))
+	pal := theme.Current()
+	for i, l := range out {
+		out[i] = pal.Paint(l)
+	}
 	return strings.Join(out, "\n")
 }
 
-func (m *Model) topBorder(title string) string {
-	inner := m.width - 2
-	if title == "" || lipgloss.Width(title)+3 > inner {
-		return dim.Render("╭" + strings.Repeat("─", inner) + "╮")
+// crumb is the screen's path, drawn in the top border.
+func (m *Model) crumb() string {
+	switch {
+	case m.nav != nil && m.nav.agents:
+		return "dissonauro › agents"
+	case m.nav != nil:
+		return "dissonauro › places"
+	case m.layer != nil:
+		return "dissonauro › " + m.layer.Title
 	}
-	rest := inner - 3 - lipgloss.Width(title)
-	return dim.Render("╭─ ") + accent.Render(title) + dim.Render(" "+strings.Repeat("─", rest)+"╮")
+	return "dissonauro"
+}
+
+// topBorder is the frame's top with the path in it, `╭─ dissonauro › panes ─╮`.
+// A path too long for the frame loses its left end to a "…".
+func (m *Model) topBorder(path string) string {
+	frame := borderStyle()
+	inner := m.width - 2
+	room := inner - 3
+	if room <= 0 {
+		return frame.Render("╭" + strings.Repeat("─", inner) + "╮")
+	}
+	if lipgloss.Width(path) > room {
+		path = "…" + cutLeft(path, room-1)
+	}
+	rest := inner - 3 - lipgloss.Width(path)
+	return frame.Render("╭─ ") + accentStyle().Render(path) + frame.Render(" "+strings.Repeat("─", rest)+"╮")
 }
 
 // shownFooter is the footer parts that fit beside right in the bottom border.
@@ -428,14 +456,27 @@ func footerKey(part string) string {
 }
 
 // bottomBorder holds the footer on the left and the position on the right;
-// footer parts go from the right when they do not fit.
+// footer parts go from the right when they do not fit. The frame is drawn in
+// the border colour, the words in the dim one.
 func (m *Model) bottomBorder(pos string) string {
 	inner := m.width - 2
 	right := m.posRight(pos)
+	f := m.shownFooter(right)
+	frame := borderStyle()
 	left := ""
-	if f := m.shownFooter(right); len(f) > 0 {
+	s := frame.Render("╰")
+	if len(f) > 0 {
 		left = "─ " + strings.Join(f, " · ") + " "
+		s += frame.Render("─ ") + dimStyle().Render(strings.Join(f, " · ")) + frame.Render(" ")
 	}
 	fill := max(inner-lipgloss.Width(left)-lipgloss.Width(right), 0)
-	return dim.Render("╰" + left + strings.Repeat("─", fill) + right + "╯")
+	s += frame.Render(strings.Repeat("─", fill))
+	switch {
+	case right == "":
+	case pos != "":
+		s += dimStyle().Render(" "+pos+" ") + frame.Render("─")
+	default:
+		s += frame.Render("─")
+	}
+	return s + frame.Render("╯")
 }

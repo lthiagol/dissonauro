@@ -127,3 +127,16 @@ func TestToolsFollowThePath(t *testing.T) {
 		t.Errorf("root tools %q, %d layers", keys, len(r.Layers))
 	}
 }
+
+func TestEveryItemHasASection(t *testing.T) {
+	for _, l := range All() {
+		for _, it := range l.Items {
+			if it.Section == "" {
+				t.Errorf("%s %s: no section", l.ID, it.Key)
+			}
+		}
+	}
+	if item(t, "panes", "x").Section != "pane" || item(t, "sessions", "5").Section != "switch" || item(t, "sessions", "o").Section != "app" {
+		t.Error("sections are not the ones docs/overlay.md names")
+	}
+}

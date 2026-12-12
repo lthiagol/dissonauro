@@ -40,8 +40,8 @@ A tree: server › session › tab › pane.
 
 - The server level is drawn only when there is more than one server; this
   server is drawn as `local`.
-- A pane row: its title (else its block label), the agent's state symbol and
-  app when it has one (`claude-code`), dimmed. A tab with one pane shares that
+- A pane row: its title (else its block label), the agent's state symbol (in
+  the state's colour) and app when it has one (`claude-code`), dimmed. A tab with one pane shares that
   pane's row (`tab · title`). A session with one tab is drawn without the tab
   row.
 - The target pane's name is underlined in the accent colour, and the cursor

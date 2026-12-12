@@ -111,7 +111,7 @@ func TestRootHasGoToPlaces(t *testing.T) {
 func TestPlacesOpensOnTheTarget(t *testing.T) {
 	m, _ := placesModel(t, false)
 	openPlaces(t, m)
-	has(t, m, "─ places ─", "1 ", "two", "code", "left", "right", "logs · tail", "2 ", "play", "game", "◐ claude-code", "◐1", "esc back")
+	has(t, m, "› places", "1 ", "two", "code", "left", "right", "logs · tail", "2 ", "play", "game", "◐ claude-code", "◐1", "esc back")
 	lacks(t, m, "dz:overlay", "local")
 	if want := "0/" + s1 + "/" + w1 + "/" + target; cursorID(m) != want {
 		t.Fatalf("cursor %q, want %q", cursorID(m), want)
@@ -257,7 +257,7 @@ func TestRemoteJumpNotConnectedStays(t *testing.T) {
 	openPlaces(t, m)
 	f.Responses["session.list_clients"] = `{"clients":[{"client_id":"app1","info":{"kind":"app","label":"ipad"}}]}`
 	tap(m, 20, lineOf(t, m, "remote-shell"))
-	has(t, m, "ipad is not connected to box: connect it in the app", "─ places ─")
+	has(t, m, "ipad is not connected to box: connect it in the app", "› places")
 }
 
 // actingCalls lists the methods called after the first n calls, reads
@@ -285,7 +285,7 @@ func TestPlacesSwallowsRootKeys(t *testing.T) {
 	if m.layer != nil {
 		t.Fatal("a root layer opened under places")
 	}
-	has(t, m, "─ places ─")
+	has(t, m, "› places")
 }
 
 func TestEnterOnFoldedServerMovesInside(t *testing.T) {
@@ -400,7 +400,7 @@ func TestRemoteSessionWithoutPaneSaysWhy(t *testing.T) {
 			openPlaces(t, m)
 			n := len(f.Calls)
 			tap(m, 20, lineOf(t, m, "far"))
-			has(t, m, c.want, "─ places ─")
+			has(t, m, c.want, "› places")
 			if got := actingCalls(f, n); len(got) != 0 {
 				t.Fatalf("calls %v", got)
 			}

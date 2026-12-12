@@ -18,6 +18,7 @@ import (
 	"github.com/lthiagol/dissonauro/internal/places"
 	"github.com/lthiagol/dissonauro/internal/rex"
 	"github.com/lthiagol/dissonauro/internal/setup"
+	"github.com/lthiagol/dissonauro/internal/theme"
 	"github.com/lthiagol/dissonauro/internal/ui"
 	"github.com/lthiagol/dissonauro/internal/update"
 	"github.com/lthiagol/dissonauro/internal/view"
@@ -26,7 +27,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=…".
 var version = "dev"
 
-const usage = `usage: dissonauro overlay --target BLOCK [--launcher-version V] [--icons nerd|plain]
+const usage = `usage: dissonauro overlay --target BLOCK [--launcher-version V] [--icons nerd|plain] [--theme macchiato|terminal]
        dissonauro install [--config-dir DIR] [--no-reload]
        dissonauro uninstall [--config-dir DIR] [--no-reload]
        dissonauro update [--check] [--force] [--config-dir DIR] [--no-reload]
@@ -62,10 +63,14 @@ func overlay(args []string) int {
 	target := fs.String("target", "", "the block the overlay acts on")
 	launcher := fs.String("launcher-version", "", "the version of the Lua launcher that opened the overlay")
 	iconsFlag := fs.String("icons", "", "icon set: nerd (Nerd Font, the default) or plain; else $DZ_ICONS")
+	themeFlag := fs.String("theme", "", "palette: macchiato (Catppuccin, the default) or terminal (the terminal's colours); else $DZ_THEME")
 	if err := fs.Parse(args); err != nil {
 		return fail(err.Error())
 	}
 	if err := useIcons(*iconsFlag, os.Getenv("DZ_ICONS")); err != nil {
+		return fail("dissonauro overlay: " + err.Error())
+	}
+	if err := useTheme(*themeFlag, os.Getenv("DZ_THEME")); err != nil {
 		return fail("dissonauro overlay: " + err.Error())
 	}
 	if *target == "" {
@@ -103,6 +108,18 @@ func useIcons(flagValue, env string) error {
 		name = "nerd"
 	}
 	return icons.Use(name)
+}
+
+// useTheme chooses the palette: the --theme flag, else DZ_THEME, else macchiato.
+func useTheme(flagValue, env string) error {
+	name := flagValue
+	if name == "" {
+		name = env
+	}
+	if name == "" {
+		name = "macchiato"
+	}
+	return theme.Use(name)
 }
 
 // runSetup runs install or uninstall on the config dir. Errors go to stderr

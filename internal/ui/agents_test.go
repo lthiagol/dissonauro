@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/lthiagol/dissonauro/internal/icons"
 	"github.com/lthiagol/dissonauro/internal/rex"
 )
 
@@ -32,11 +33,13 @@ func agentsModel(t *testing.T, remote bool) (*Model, *rex.Fake) {
 	return m, f
 }
 
+// agentTexts is each row the cursor stops on, as drawn before its hint: the
+// state symbol and the name.
 func agentTexts(m *Model) []string {
 	var out []string
 	for _, r := range m.navRows() {
 		if r.stop {
-			out = append(out, r.text)
+			out = append(out, strings.TrimSpace(icons.State(r.state)+" "+r.text))
 		}
 	}
 	return out
@@ -50,7 +53,7 @@ func TestAgentsSortedByStateThenPlace(t *testing.T) {
 	if got != want {
 		t.Fatalf("rows %q, want %q", got, want)
 	}
-	has(t, m, "─ agents ─", "box › far › t", "thinking hard  local › play › main", "local › two › code", "unreachable")
+	has(t, m, "› agents", "box › far › t", "thinking hard  local › play › main", "local › two › code", "unreachable")
 }
 
 func TestAgentRowsWithoutServerPartOnOneServer(t *testing.T) {
@@ -89,7 +92,7 @@ func TestAgentTapJumpsRemote(t *testing.T) {
 	run(m, press(m, "a"), nil)
 	f.Responses["session.list_clients"] = `{"clients":[{"client_id":"app1","info":{"kind":"app","label":"ipad"}}]}`
 	tap(m, 20, lineOf(t, m, "box › far"))
-	has(t, m, "ipad is not connected to box: connect it in the app", "─ agents ─")
+	has(t, m, "ipad is not connected to box: connect it in the app", "› agents")
 }
 
 func TestAgentFilterFields(t *testing.T) {
@@ -124,7 +127,7 @@ func TestAgentsSwallowsRootKeys(t *testing.T) {
 	if got := actingCalls(f, n); len(got) != 0 || len(f.Dos) != dos || m.layer != nil {
 		t.Fatalf("root keys acted in agents: %v", got)
 	}
-	has(t, m, "─ agents ─")
+	has(t, m, "› agents")
 }
 
 func TestRootHintsArriveAfterTheRead(t *testing.T) {

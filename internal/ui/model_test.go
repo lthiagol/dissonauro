@@ -141,7 +141,7 @@ func TestToolsSectionGoesWithoutTools(t *testing.T) {
 func TestLayerAndBack(t *testing.T) {
 	m, _ := newModel(t, 90, 30)
 	press(m, "p")
-	has(t, m, "─ panes ─", "split, close, zoom", "v  split right", "h  resize left", "↻", "esc back · ⌫ back")
+	has(t, m, "› panes", "split, close, zoom", "v  split right", "h  resize left", "↻", "esc back · ⌫ back")
 	lacks(t, m, "two › Window")
 	press(m, "esc")
 	has(t, m, "layers", "two › Window")
@@ -171,7 +171,7 @@ func TestFilterNarrowsAndEscClearsFirst(t *testing.T) {
 	press(m, "enter")
 	has(t, m, "esc clear filter")
 	press(m, "esc")
-	has(t, m, "split right", "─ panes ─")
+	has(t, m, "split right", "› panes")
 	press(m, "esc")
 	has(t, m, "two › Window")
 }
@@ -198,7 +198,7 @@ func TestRepeatItemStays(t *testing.T) {
 	if got := strings.Join(methods(f), " "); got != "session.focus_block session.focus_block" {
 		t.Errorf("calls %s", got)
 	}
-	has(t, m, "─ navigation ─")
+	has(t, m, "› navigation")
 	if f.Calls[len(f.Calls)-1].Method != "session.view" {
 		t.Error("the view was not read again after the action")
 	}
@@ -243,7 +243,7 @@ func TestRenamePromptSendsTypedLabel(t *testing.T) {
 func TestPromptEscCancels(t *testing.T) {
 	m, f := newModel(t, 90, 30)
 	press(m, "t", "r", "esc")
-	has(t, m, "─ tabs ─", "r  rename tab")
+	has(t, m, "› tabs", "r  rename tab")
 	if len(methods(f)) != 0 {
 		t.Errorf("calls %v", methods(f))
 	}
@@ -294,12 +294,12 @@ func TestSessionAndTabKeysRunThroughTheApp(t *testing.T) {
 	}
 	m, f = newModel(t, 90, 30)
 	press(m, "w") // no longer a key on the root
-	lacks(t, m, "─ sessions ─")
+	lacks(t, m, "› sessions")
 	if len(methods(f)) != 0 {
 		t.Errorf("calls %v", methods(f))
 	}
 	press(m, "s")
-	has(t, m, "─ sessions ─", "h  new session on a host", "o  collapse other sessions")
+	has(t, m, "› sessions", "h  new session on a host", "o  collapse other sessions")
 }
 
 func TestFailingActionShowsMessageAndStays(t *testing.T) {
@@ -308,20 +308,19 @@ func TestFailingActionShowsMessageAndStays(t *testing.T) {
 	if quits(press(m, "p", "z")) {
 		t.Fatal("a failing action closed the overlay")
 	}
-	has(t, m, "session.zoom_block: no such block", "─ panes ─")
+	has(t, m, "session.zoom_block: no such block", "› panes")
 }
 
 func TestScrollPositionWhenRowsOverflow(t *testing.T) {
 	m, _ := newModel(t, 60, 10)
-	press(m, "s") // 14 rows, budget 10-2-2 = 6
-	has(t, m, "6/14", "n  new session")
+	press(m, "s") // 19 lines, three of them headings; budget 10-2-2 = 6
+	has(t, m, "6/19", "n  new session")
 	press(m, "down")
-	has(t, m, "7/14")
-	lacks(t, m, "n  new session")
+	has(t, m, "7/19", "1  show session 1")
 	press(m, "pgdown", "pgdown", "pgdown")
-	has(t, m, "14/14", "9  show session 9")
+	has(t, m, "16/19", "9  show session 9")
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 40})
-	lacks(t, m, "/14")
+	lacks(t, m, "/19")
 }
 
 func TestNarrowRowsCutByPhrasesNeverPastFrame(t *testing.T) {
@@ -390,7 +389,7 @@ func wheel(m *Model, b tea.MouseButton) {
 func TestTapOnLayerRowOpensIt(t *testing.T) {
 	m, f := newModel(t, 90, 30)
 	tap(m, 20, lineOf(t, m, "p  panes"))
-	has(t, m, "─ panes ─")
+	has(t, m, "› panes")
 	if len(methods(f)) != 0 {
 		t.Errorf("calls %v", methods(f))
 	}
@@ -485,11 +484,11 @@ func TestTapInPromptDoesNothing(t *testing.T) {
 func TestWheelScrolls(t *testing.T) {
 	m, _ := newModel(t, 60, 10)
 	press(m, "s")
-	has(t, m, "6/14")
+	has(t, m, "6/19")
 	wheel(m, tea.MouseButtonWheelDown)
-	has(t, m, "7/14")
+	has(t, m, "7/19")
 	wheel(m, tea.MouseButtonWheelUp)
-	has(t, m, "6/14")
+	has(t, m, "6/19")
 }
 
 func TestTapWhileFilteringEndsTheFilter(t *testing.T) {
@@ -497,7 +496,7 @@ func TestTapWhileFilteringEndsTheFilter(t *testing.T) {
 	press(m, "/")
 	typeText(m, "pa")
 	tap(m, 20, lineOf(t, m, "p  panes"))
-	has(t, m, "─ panes ─")
+	has(t, m, "› panes")
 	lacks(t, m, "█")
 	press(m, "z")
 	if got := strings.Join(methods(f), " "); got != "session.zoom_block session.focus_block" {
@@ -523,7 +522,7 @@ func TestTapOnSideBorderDoesNothing(t *testing.T) {
 	for _, x := range []int{0, 89} {
 		m, f := newModel(t, 90, 30)
 		tap(m, x, lineOf(t, m, "p  panes"))
-		lacks(t, m, "─ panes ─")
+		lacks(t, m, "› panes")
 		if len(methods(f)) != 0 {
 			t.Errorf("x=%d: calls %v", x, methods(f))
 		}
@@ -531,7 +530,7 @@ func TestTapOnSideBorderDoesNothing(t *testing.T) {
 	for _, x := range []int{1, 88} {
 		m, _ := newModel(t, 90, 30)
 		tap(m, x, lineOf(t, m, "p  panes"))
-		has(t, m, "─ panes ─")
+		has(t, m, "› panes")
 	}
 }
 
@@ -617,7 +616,7 @@ func TestTapsStillHitRowsWithAWrappedMessage(t *testing.T) {
 	}
 	// The list above it still takes taps on the rows it shows.
 	tap(m, 10, lineOf(t, m, "p  panes"))
-	has(t, m, "─ panes ─")
+	has(t, m, "› panes")
 	if len(methods(f)) != 0 {
 		t.Errorf("calls %v", methods(f))
 	}

@@ -32,6 +32,9 @@ const (
 type Item struct {
 	Key  string
 	Desc string
+	// Section is the heading the item is grouped under in its layer ("focus",
+	// "split"); items with the same section are drawn together, in order.
+	Section string
 	// Repeat items keep the overlay open; the others close it.
 	Repeat bool
 	Ask    Ask
@@ -103,11 +106,11 @@ func NewRoot(tools []Tool) Root {
 	return r
 }
 
-// digits are items 1–9 running f(n).
-func digits(desc string, repeat bool, f func(int) actions.Func) []Item {
+// digits are items 1–9 running f(n), in section.
+func digits(section, desc string, repeat bool, f func(int) actions.Func) []Item {
 	items := make([]Item, 0, 9)
 	for n := 1; n <= 9; n++ {
-		items = append(items, Item{Key: fmt.Sprint(n), Desc: fmt.Sprintf(desc, n), Repeat: repeat, Run: f(n)})
+		items = append(items, Item{Key: fmt.Sprint(n), Desc: fmt.Sprintf(desc, n), Section: section, Repeat: repeat, Run: f(n)})
 	}
 	return items
 }
@@ -119,67 +122,68 @@ func All() []Layer {
 			ID: "navigation", Key: "n", Title: "navigation",
 			Hint: "move focus, swap panes, switch tabs and sessions",
 			Items: []Item{
-				{Key: "h", Desc: "focus pane left", Repeat: true, Run: actions.Focus(view.Left)},
-				{Key: "j", Desc: "focus pane down", Repeat: true, Run: actions.Focus(view.Down)},
-				{Key: "k", Desc: "focus pane up", Repeat: true, Run: actions.Focus(view.Up)},
-				{Key: "l", Desc: "focus pane right", Repeat: true, Run: actions.Focus(view.Right)},
-				{Key: "H", Desc: "swap with pane left", Repeat: true, Run: actions.Swap(view.Left)},
-				{Key: "J", Desc: "swap with pane down", Repeat: true, Run: actions.Swap(view.Down)},
-				{Key: "K", Desc: "swap with pane up", Repeat: true, Run: actions.Swap(view.Up)},
-				{Key: "L", Desc: "swap with pane right", Repeat: true, Run: actions.Swap(view.Right)},
-				{Key: "[", Desc: "previous session", Run: actions.PreviousSession},
-				{Key: "]", Desc: "next session", Run: actions.NextSession},
-				{Key: "{", Desc: "previous tab", Run: actions.PreviousTab},
-				{Key: "}", Desc: "next tab", Run: actions.NextTab},
+				{Key: "h", Section: "focus", Desc: "focus pane left", Repeat: true, Run: actions.Focus(view.Left)},
+				{Key: "j", Section: "focus", Desc: "focus pane down", Repeat: true, Run: actions.Focus(view.Down)},
+				{Key: "k", Section: "focus", Desc: "focus pane up", Repeat: true, Run: actions.Focus(view.Up)},
+				{Key: "l", Section: "focus", Desc: "focus pane right", Repeat: true, Run: actions.Focus(view.Right)},
+				{Key: "H", Section: "swap", Desc: "swap with pane left", Repeat: true, Run: actions.Swap(view.Left)},
+				{Key: "J", Section: "swap", Desc: "swap with pane down", Repeat: true, Run: actions.Swap(view.Down)},
+				{Key: "K", Section: "swap", Desc: "swap with pane up", Repeat: true, Run: actions.Swap(view.Up)},
+				{Key: "L", Section: "swap", Desc: "swap with pane right", Repeat: true, Run: actions.Swap(view.Right)},
+				{Key: "[", Section: "go", Desc: "previous session", Run: actions.PreviousSession},
+				{Key: "]", Section: "go", Desc: "next session", Run: actions.NextSession},
+				{Key: "{", Section: "go", Desc: "previous tab", Run: actions.PreviousTab},
+				{Key: "}", Section: "go", Desc: "next tab", Run: actions.NextTab},
 			},
 		},
 		{
 			ID: "panes", Key: "p", Title: "panes",
 			Hint: "split, close, zoom, resize and rename",
 			Items: []Item{
-				{Key: "v", Desc: "split right", Run: actions.SplitRight},
-				{Key: "s", Desc: "split down", Run: actions.SplitDown},
-				{Key: "x", Desc: "close pane", Run: actions.ClosePane},
-				{Key: "z", Desc: "zoom / unzoom", Run: actions.Zoom},
-				{Key: "n", Desc: "rename pane", Ask: AskText, Prompt: "pane name", Current: CurrentPane, Run: actions.RenamePane},
-				{Key: "c", Desc: "clear pane", Run: actions.ClearPane},
-				{Key: "f", Desc: "float this pane", Run: actions.FloatPane},
-				{Key: "h", Desc: "resize left", Repeat: true, Run: actions.Resize(view.Left)},
-				{Key: "j", Desc: "resize down", Repeat: true, Run: actions.Resize(view.Down)},
-				{Key: "k", Desc: "resize up", Repeat: true, Run: actions.Resize(view.Up)},
-				{Key: "l", Desc: "resize right", Repeat: true, Run: actions.Resize(view.Right)},
+				{Key: "v", Section: "split", Desc: "split right", Run: actions.SplitRight},
+				{Key: "s", Section: "split", Desc: "split down", Run: actions.SplitDown},
+				{Key: "f", Section: "move", Desc: "float this pane", Run: actions.FloatPane},
+				{Key: "h", Section: "size", Desc: "resize left", Repeat: true, Run: actions.Resize(view.Left)},
+				{Key: "j", Section: "size", Desc: "resize down", Repeat: true, Run: actions.Resize(view.Down)},
+				{Key: "k", Section: "size", Desc: "resize up", Repeat: true, Run: actions.Resize(view.Up)},
+				{Key: "l", Section: "size", Desc: "resize right", Repeat: true, Run: actions.Resize(view.Right)},
+				{Key: "x", Section: "pane", Desc: "close pane", Run: actions.ClosePane},
+				{Key: "z", Section: "pane", Desc: "zoom / unzoom", Run: actions.Zoom},
+				{Key: "n", Section: "pane", Desc: "rename pane", Ask: AskText, Prompt: "pane name", Current: CurrentPane, Run: actions.RenamePane},
+				{Key: "c", Section: "pane", Desc: "clear pane", Run: actions.ClearPane},
 			},
 		},
 		{
 			ID: "sessions", Key: "s", Title: "sessions",
 			Hint: "create, rename, collapse, close and switch",
-			Items: append([]Item{
-				{Key: "n", Desc: "new session", Ask: AskText, Prompt: "session name", Run: actions.NewSession},
-				{Key: "h", Desc: "new session on a host", Run: actions.NewSessionOnHost},
-				{Key: "r", Desc: "rename session", Ask: AskText, Prompt: "session name", Current: CurrentSession, Run: actions.RenameSession},
-				{Key: "o", Desc: "collapse other sessions", Run: actions.CollapseOtherSessions},
-				{Key: "x", Desc: "close session", Ask: AskConfirm, Prompt: "close this session?", Run: actions.CloseSession},
-			}, digits("show session %d", false, actions.ShowSession)...),
+			Items: append(append([]Item{
+				{Key: "n", Section: "session", Desc: "new session", Ask: AskText, Prompt: "session name", Run: actions.NewSession},
+				{Key: "r", Section: "session", Desc: "rename session", Ask: AskText, Prompt: "session name", Current: CurrentSession, Run: actions.RenameSession},
+				{Key: "x", Section: "session", Desc: "close session", Ask: AskConfirm, Prompt: "close this session?", Run: actions.CloseSession},
+			}, digits("switch", "show session %d", false, actions.ShowSession)...),
+				Item{Key: "h", Section: "app", Desc: "new session on a host", Run: actions.NewSessionOnHost},
+				Item{Key: "o", Section: "app", Desc: "collapse other sessions", Run: actions.CollapseOtherSessions},
+			),
 		},
 		{
 			ID: "tabs", Key: "t", Title: "tabs",
 			Hint: "create, rename, close, switch and reorder",
 			Items: append([]Item{
-				{Key: "n", Desc: "new tab", Run: actions.NewTab},
-				{Key: "r", Desc: "rename tab", Ask: AskText, Prompt: "tab name", Current: CurrentTab, Run: actions.RenameTab},
-				{Key: "x", Desc: "close tab", Run: actions.CloseTab},
-				{Key: "<", Desc: "move tab back", Repeat: true, Run: actions.MoveTabBack},
-				{Key: ">", Desc: "move tab forward", Repeat: true, Run: actions.MoveTabForward},
-			}, digits("go to tab %d", false, actions.GoTab)...),
+				{Key: "n", Section: "tab", Desc: "new tab", Run: actions.NewTab},
+				{Key: "r", Section: "tab", Desc: "rename tab", Ask: AskText, Prompt: "tab name", Current: CurrentTab, Run: actions.RenameTab},
+				{Key: "x", Section: "tab", Desc: "close tab", Run: actions.CloseTab},
+				{Key: "<", Section: "move", Desc: "move tab back", Repeat: true, Run: actions.MoveTabBack},
+				{Key: ">", Section: "move", Desc: "move tab forward", Repeat: true, Run: actions.MoveTabForward},
+			}, digits("go", "go to tab %d", false, actions.GoTab)...),
 		},
 		{
 			ID: "floats", Key: "f", Title: "floats",
 			Hint: "create, float, minimize and show",
 			Items: append([]Item{
-				{Key: "n", Desc: "new floating shell", Run: actions.NewFloat},
-				{Key: "p", Desc: "float this pane", Run: actions.FloatPane},
-				{Key: "m", Desc: "minimize every float", Run: actions.MinimizeFloats},
-			}, digits("show float %d", false, actions.ShowFloat)...),
+				{Key: "n", Section: "float", Desc: "new floating shell", Run: actions.NewFloat},
+				{Key: "p", Section: "float", Desc: "float this pane", Run: actions.FloatPane},
+				{Key: "m", Section: "show", Desc: "minimize every float", Run: actions.MinimizeFloats},
+			}, digits("show", "show float %d", false, actions.ShowFloat)...),
 		},
 	}
 }

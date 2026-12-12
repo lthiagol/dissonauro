@@ -78,12 +78,15 @@ require("dissonauro").setup({
   leader = "ctrl+a > space",                 -- opens the overlay
   overlay_bounds = { 0.15, 0.15, 0.7, 0.7 }, -- x, y, w, h as fractions of the tab
   icons = "nerd",                            -- Nerd Font icons; "plain" for UTF-8 symbols only
+  theme = "macchiato",                       -- Catppuccin colours; "terminal" for the terminal's own
 })
 ```
 
 The overlay draws Nerd Font icons by default. With a font that lacks them,
 set `icons = "plain"` (the launcher then runs `dissonauro overlay --icons
-plain`; `DZ_ICONS=plain` does the same when the flag is absent).
+plain`; `DZ_ICONS=plain` does the same when the flag is absent). The colours
+are Catppuccin Macchiato by default; `theme = "terminal"` (or
+`DZ_THEME=terminal`) uses the terminal's own colours instead.
 
 ## The overlay
 

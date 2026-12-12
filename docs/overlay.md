@@ -23,8 +23,8 @@ server holding the session ── session.new_layer: a float running
   `com.superlogical.terminal.shell`, label `dz:overlay`, options
   `{ command = { "dissonauro", "overlay", "--target", ctx.block_id, "--launcher-version", V } }`
   (V from `version.lua`, else `dev`; docs/distribution.md "Version check"),
-  plus `--icons plain` only when `setup{ icons = "plain" }` (no
-  `shell` option: Rex runs the command through the account's login shell, so
+  plus `--icons plain` only when `setup{ icons = "plain" }` and `--theme
+  terminal` only when `setup{ theme = "terminal" }` (no `shell` option: Rex runs the command through the account's login shell, so
   the program is found on the PATH its startup files set).
   `rex.session` calls go to the server that holds the session (`ctx.server`),
   so this works from the Mac config. If a `dz:overlay` float already exists in
@@ -169,14 +169,37 @@ frame), so a tap hits what is on screen.
 Managr's, as in `../managr/docs/screenshots/*.svg` and
 `../managr/docs/design.md` ("The overlay and its keyspace", "Scroll and
 filter", "The root's context line"): a rounded frame (`╭─╮│╰╯`) filling the
-float; on the root a context line `session › tab › pane` of the target; then
-sections (`go to`, `layers`, `tools`) whose rows are `key  label  hint` in aligned
-columns, the key in the accent colour, the hint dimmed; in a layer, the rows
-are `key  description`, repeatable ones marked (e.g. `↻`); a footer naming the
+float. The top border carries the breadcrumb, the path of the screen:
+`╭─ dissonauro › panes ──╮`; the root is `dissonauro`, the navigatrs
+`dissonauro › places` and `dissonauro › agents`. A path too long for the frame
+loses its left end to a `…`. On the root a context line `session › tab › pane`
+of the target; then sections (`go to`, `layers`, `tools`) whose rows are
+`key  label  hint` in aligned columns, the key in the accent colour, the hint
+dimmed. In a layer the rows are `key  description`, repeatable ones marked
+(e.g. `↻`), grouped under a heading per section (panes: `split`, `move`,
+`size`, `pane`), the sections in the order their first item has in the table;
+a heading is drawn only over rows that match the filter. A footer names the
 keys that work on this screen (`esc back · / filter · ctrl+c close`); a
 message line for errors; the position (`12/44`) in the bottom border when the
-list scrolls. Colours come from the terminal's ANSI palette (lipgloss with ANSI
-colours 0–15), so the Rex theme applies.
+list scrolls.
+
+Colours come from a palette (`internal/theme`), by role: key, accent (the
+target's underline and the breadcrumb), heading, text, dim (hints and
+footer), border (the frame), error (the message line), base (the float's
+background), and the agent states (the state symbol: blocked, error, working,
+done, idle). The UI asks a role, never a colour.
+
+- **Macchiato** (the default): Catppuccin Macchiato. The float is painted
+  with its base colour in every cell, frame and blank space included, so it
+  looks the same over any terminal theme.
+- **Terminal** (`--theme terminal`, else `$DZ_THEME`; the flag wins; another
+  value is a one-line error): the terminal's own ANSI colours 0–15, so the Rex
+  theme applies, and no background is painted. This is the look before
+  palettes.
+
+The launcher passes `--theme terminal` only when `setup{ theme = "terminal" }`
+(default `"macchiato"`; another value is a setup error). The root's agent tally
+(`◉1 ◐2`) is dimmed; the states are coloured where a row names one.
 
 ## Icons
 
@@ -192,7 +215,7 @@ Every symbol comes from `internal/icons`, one table with each glyph's nf- name.
 ## Code layout
 
 ```
-cmd/dissonauro/main.go       subcommands: overlay --target B [--icons nerd|plain] ; version
+cmd/dissonauro/main.go       subcommands: overlay --target B [--icons nerd|plain] [--theme macchiato|terminal] ; version
 internal/rex/                Client interface + CLI implementation (exec `rex`)
 internal/view/               session.view types, tree walk, geometry (neighbour, split around a block)
 internal/actions/            one func per action, over rex.Client; returns what the UI does next
@@ -200,6 +223,7 @@ internal/ui/                 bubbletea model, rendering, filter, scroll, input p
 internal/layers/             the layer and item table above (data, not code paths)
 internal/places/             reads every server into servers › sessions › tabs › panes (no UI)
 internal/icons/              every symbol drawn, one table, two sets (Nerd, Plain)
+internal/theme/              every colour drawn, one table by role, two palettes (Macchiato, Terminal)
 ```
 
 Go 1.27, `github.com/charmbracelet/bubbletea` v1, `lipgloss` v1, `bubbles` v1

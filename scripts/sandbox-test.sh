@@ -97,6 +97,10 @@ open_overlay() { # -> overlay block id, once its program is drawing
 open_overlay
 check "opens one float" "$(overlays)" "1"
 check "runs dissonauro" "$(fg_name "$ob")" "dissonauro"
+# The default palette is Macchiato: the key cells carry its mauve (#c6a0f6).
+mauve_p() { rex "${X[@]}" block capture -b "$ob" --format=html 2>/dev/null \
+  | grep -q 'color: rgb(198, 160, 246);background-color: rgb(36, 39, 58);">p</div>' && echo yes || echo no; }
+check "the p key is mauve on the base" "$(mauve_p)" yes
 note="launcher v0.0.0-old ≠ overlay v0.0.0-test: run dissonauro update"
 # The note wraps to the float's width, so the frame is taken out and the rows
 # are joined before the look for the whole note.
@@ -158,6 +162,11 @@ $1"); }
   check "--icons plain for plain" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1", "plain"):find(" --icons plain", 1, true)) ~= nil)')" true
   check "setup refuses a bad icons" "$(lua_check 'print(pcall(require("dissonauro").setup, { icons = "emoji" }))')" 'false	dissonauro: icons must be "nerd" or "plain", got emoji'
   check "setup takes plain" "$(lua_check 'print(pcall(require("dissonauro").setup, { icons = "plain" }))')" true
+  check "no --theme by default" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1"):find("--theme", 1, true)) ~= nil)')" false
+  check "no --theme for macchiato" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1", "nerd", "macchiato"):find("--theme", 1, true)) ~= nil)')" false
+  check "--theme terminal for terminal" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1", "nerd", "terminal"):find(" --theme terminal", 1, true)) ~= nil)')" true
+  check "setup refuses a bad theme" "$(lua_check 'print(pcall(require("dissonauro").setup, { theme = "neon" }))')" 'false	dissonauro: theme must be "macchiato" or "terminal", got neon'
+  check "setup takes terminal" "$(lua_check 'print(pcall(require("dissonauro").setup, { theme = "terminal" }))')" true
 else
   echo "  skip luajit not installed"
 fi
