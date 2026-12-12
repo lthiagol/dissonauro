@@ -395,7 +395,13 @@ func (m *Model) inside() ([]line, string) {
 }
 
 func (m *Model) View() string {
-	if m.width < 4 || m.height < 2 {
+	if m.width < 4 {
+		return ""
+	}
+	if m.Bar && !m.wantsPanel() {
+		return m.barView()
+	}
+	if m.height < 2 {
 		return ""
 	}
 	lines, pos := m.inside()

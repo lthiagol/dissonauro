@@ -5,9 +5,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -31,7 +34,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=…".
 var version = "dev"
 
-const usage = `usage: dissonauro overlay --target BLOCK [--launcher-version V] [--icons nerd|plain] [--theme macchiato|terminal]
+const usage = `usage: dissonauro overlay --target BLOCK [--launcher-version V] [--icons nerd|plain] [--theme macchiato|terminal] [--style panel|bar]
        dissonauro install [--config-dir DIR] [--no-reload]
        dissonauro uninstall [--config-dir DIR] [--no-reload]
        dissonauro update [--check] [--force] [--config-dir DIR] [--no-reload]
@@ -71,6 +74,7 @@ func overlay(args []string) int {
 	launcher := fs.String("launcher-version", "", "the version of the Lua launcher that opened the overlay")
 	iconsFlag := fs.String("icons", "", "icon set: nerd (Nerd Font, the default) or plain; else $DZ_ICONS")
 	themeFlag := fs.String("theme", "", "palette: macchiato (Catppuccin, the default) or terminal (the terminal's colours); else $DZ_THEME")
+	styleFlag := fs.String("style", "", "overlay style: panel (the default) or bar (a thin float along the bottom); else $DZ_STYLE")
 	if err := fs.Parse(args); err != nil {
 		return fail(err.Error())
 	}
@@ -79,6 +83,17 @@ func overlay(args []string) int {
 	}
 	if err := useTheme(*themeFlag, os.Getenv("DZ_THEME")); err != nil {
 		return fail("dissonauro overlay: " + err.Error())
+	}
+	style, err := useStyle(*styleFlag, os.Getenv("DZ_STYLE"))
+	if err != nil {
+		return fail("dissonauro overlay: " + err.Error())
+	}
+	var barBounds []float64
+	if style == "bar" {
+		barBounds, err = parseBarBounds(os.Getenv("DZ_BAR_BOUNDS"))
+		if err != nil {
+			return fail("dissonauro overlay: " + err.Error())
+		}
 	}
 	if *target == "" {
 		return fail("dissonauro overlay: --target BLOCK is required")
@@ -109,6 +124,9 @@ func overlay(args []string) int {
 	// The launcher sets DZ_PASSTHROUGH=ctrl+a when the leader is ctrl+a, so
 	// a ctrl+a pressed in the overlay reaches the target (docs/overlay.md).
 	m.PassCtrlA = os.Getenv("DZ_PASSTHROUGH") == "ctrl+a"
+	// --style bar draws the overlay as a thin float along the bottom (ui/bar.go).
+	m.Bar = style == "bar"
+	m.BarBounds = barBounds
 	// The launcher passes the app's keymap in DZ_KEYMAP when the app has one
 	// (docs/overlay.md, "Native keys"); anything else is ignored.
 	m.AppKeymap = keys.FromApp(os.Getenv("DZ_KEYMAP"))
@@ -166,6 +184,46 @@ func useTheme(flagValue, env string) error {
 		name = "macchiato"
 	}
 	return theme.Use(name)
+}
+
+// useStyle chooses the overlay style: the --style flag, else DZ_STYLE, else panel.
+func useStyle(flagValue, env string) (string, error) {
+	name := flagValue
+	if name == "" {
+		name = env
+	}
+	if name == "" {
+		name = "panel"
+	}
+	if name != "panel" && name != "bar" {
+		return "", fmt.Errorf("unknown style %q (want panel or bar)", name)
+	}
+	return name, nil
+}
+
+// parseBarBounds reads the bar's bounds from DZ_BAR_BOUNDS, "x,y,w,h" as the
+// launcher sets it from bar_height. Empty is none: the overlay takes its
+// default bar.
+func parseBarBounds(env string) ([]float64, error) {
+	if env == "" {
+		return nil, nil
+	}
+	parts := strings.Split(env, ",")
+	if len(parts) != 4 {
+		return nil, fmt.Errorf("DZ_BAR_BOUNDS wants x,y,w,h, got %q", env)
+	}
+	out := make([]float64, len(parts))
+	for i, p := range parts {
+		v, err := strconv.ParseFloat(strings.TrimSpace(p), 64)
+		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+			return nil, fmt.Errorf("DZ_BAR_BOUNDS wants x,y,w,h, got %q", env)
+		}
+		out[i] = v
+	}
+	if out[3] <= 0 {
+		return nil, fmt.Errorf("DZ_BAR_BOUNDS has no height: %q", env)
+	}
+	return out, nil
 }
 
 // runSetup runs install or uninstall on the config dir. Errors go to stderr

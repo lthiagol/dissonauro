@@ -90,3 +90,18 @@ Rows marked "app action, not checked in a sandbox" name app actions taken from t
 - Run `dissonauro hosts sync` on a server with two others in its list: each line reads `synced` or `already in sync`, and the same servers appear under `j` in the overlay on the Mac or iPad.
 - Press `s` then `h` in the overlay: the host picker lists the synced servers under their labels.
 - Press `j` in the overlay on the device: each other server shows its sessions, not `unreachable` (the overlay reaches each by its endpoint).
+
+## Bar style (u20)
+
+- Put `style = "bar"` in `setup{ }`, reload the config, open the overlay on the iPhone: a thin strip along the bottom of the tab, a rule on top, the breadcrumb `dissonauro │` and keys under it, readable at phone width.
+- On the root the keys fill the bar's rows; with `bar_height = 0.05` and reload the bar is short, its last row ends with `…  ? more`, and nothing is cut in the middle of a key.
+- With `bar_height = 0.2` and reload the bar is about a fifth of the tab; press `j` then `esc`: the bar comes back at the same height, not the default.
+- Tap `p panes` in the bar: the panes layer opens in the bar; tap `split right`: it runs and the overlay closes.
+- Tap `? more` on a layer: the whole list shows in the panel; `esc` goes back to the bar on the same layer.
+- Press `j`: the places navigatr opens in the panel, a framed float in the middle; `esc` gives the bar back.
+- Press `?` on the root: the keys sheet opens in the panel; `esc` gives the bar back.
+- Press `s`, then `n`: the name prompt opens in the panel; `esc` cancels and the bar comes back.
+- Config `r` with a broken init.lua: the message line shows in red across the whole strip; tap the strip: the message clears and the keys come back.
+- Config `r` with a good init.lua: `config reloaded` shows across the strip; tap it: the note clears and nothing runs (no layer opens, no split under it).
+- Put `style` back to `"panel"` (or remove it) and reload: the framed panel is back, at its own size.
+- On the Mac the bar sits at the bottom of the tab and the panel in the middle, as on the iPhone.

@@ -13,6 +13,12 @@ O.VERSION = ok and type(version) == "string" and version or "dev"
 local SHELL_FLAVOR = "com.superlogical.terminal.shell"
 O.LABEL = "dz:overlay"
 
+-- bar_bounds are the bar's bounds for a bar h of the tab high (a fraction):
+-- along the bottom of the tab (docs/overlay.md, "Bar style").
+function O.bar_bounds(h)
+  return { 0, 1 - h, 1, h }
+end
+
 -- The floating layer in `win` that holds a block labelled `label`.
 local function find_layer(win, label)
   for _, layer in ipairs(win.layers or {}) do
@@ -128,16 +134,23 @@ end
 
 -- env is the float's environment: the test's env, plus DZ_PASSTHROUGH=ctrl+a
 -- when the leader is ctrl+a, so the overlay types a ctrl+a into the pane when
--- it is pressed in the overlay (docs/overlay.md, "Leader"), and DZ_KEYMAP when
--- keymap (app_keymap) is given. Env vars, not flags, so an older binary that
--- does not know them still starts. nil when there is none.
-function O.env(passthrough, test_env, keymap)
+-- it is pressed in the overlay (docs/overlay.md, "Leader"), DZ_KEYMAP when
+-- keymap (app_keymap) is given, and when style is "bar", DZ_STYLE=bar and
+-- DZ_BAR_BOUNDS, the bar's bounds as x,y,w,h, which the binary goes back to
+-- after the panel (panel, the binary's default, adds nothing). Env vars, not
+-- flags, so an older binary that does not know them still starts: it ignores
+-- them and draws the panel in the bar's bounds. nil when there is none.
+function O.env(passthrough, test_env, keymap, style, bounds)
   local env = util.merge({}, test_env)
   if passthrough then
     env.DZ_PASSTHROUGH = "ctrl+a"
   end
   if keymap then
     env.DZ_KEYMAP = keymap
+  end
+  if style == "bar" then
+    env.DZ_STYLE = "bar"
+    env.DZ_BAR_BOUNDS = string.format("%g,%g,%g,%g", bounds[1], bounds[2], bounds[3], bounds[4])
   end
   if next(env) == nil then
     return nil
@@ -180,7 +193,7 @@ end
 -- given by path rather than through env.PATH; env.DZ_BASE_URL and
 -- env.DZ_BIN_DIR point a bootstrap at a fake release and a temp dir. Left nil, the block runs `dissonauro` from the login PATH
 -- (installing it first if missing) with the server's own environment.
-function O.open(ctx, bounds, icons, theme, passthrough, test)
+function O.open(ctx, bounds, icons, theme, style, passthrough, test)
   test = test or {}
   local view = util.must(rex.session.view({}))
   local win = util.window_of(view, ctx.block_id)
@@ -210,7 +223,7 @@ function O.open(ctx, bounds, icons, theme, passthrough, test)
         label = O.LABEL,
         options = {
           command = { "sh", "-c", script },
-          env = O.env(passthrough, test.env, keymap),
+          env = O.env(passthrough, test.env, keymap, style, bounds),
         },
       },
     },

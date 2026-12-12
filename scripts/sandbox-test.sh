@@ -11,7 +11,8 @@
 # client takes before the overlay does (the leader run from the overlay) does
 # too, a session starts from a layout of the layouts file and is saved as
 # one, and hosts sync copies the hosts list to two other servers, from a hosts
-# file and from this server's own list (which names itself).
+# file and from this server's own list (which names itself), and the bar style
+# opens along the bottom of the tab, its navigatr moves it to the panel and back.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -243,6 +244,56 @@ wait_for 5 overlays 0 && ok "f closes the overlay" || bad "f closes the overlay:
 wait_for 5 floated 1 && ok "f floats the pane" || bad "f floats the pane: $(floated) float(s) hold it"
 check "f puts the float at the overlay's float bounds" "$(pf_bounds)" '[[0.05,0.05,0.9,0.9]]'
 
+# The bar (docs/overlay.md, "Bar style"): the config is set to the bar for these
+# checks, then set back. The overlay's own float is along the bottom, at the
+# default bar_height of 0.12; a navigatr moves it to the panel's bounds and esc
+# gives the bar back.
+echo "bar style"
+sed -i 's/setup({ icons = "plain"/setup({ style = "bar", icons = "plain"/' "$dir/init.lua"
+rex "${X[@]}" config reload >/dev/null 2>&1
+own_bounds() { view | jq -c --arg b "$(overlay_block)" '[.windows[0].layers[] | select(.kind != "tiled") | select(any(.blocks[]; .block_id == $b)) | .bounds] | first // []'; }
+bar_ok() { own_bounds | jq -r 'if length == 4 and .[0] == 0 and .[2] == 1 and ((.[1] + .[3]) - 1 | fabs) < 0.000001 and .[3] > 0 and .[3] < 0.2 then "yes" else "no" end'; }
+# The bar's rule on the first row, and the breadcrumb with a key on the row under
+# it: one full keys row. The capture is the terminal's grid, not clipped to the
+# float, so this shows the bar's rows, not the float's height (the Go tests cover
+# the row counts).
+bar_rows() { screen | sed -n '1,2p' | awk 'NR == 1 && /^─/ { r = 1 } NR == 2 && /dissonauro › panes │ v split right/ { k = 1 } END { print (r && k) ? "yes" : "no" }'; }
+run dz_overlay "$shell"
+wait_for 5 overlays 1 || true
+ob=$(overlay_block)
+wait_for 5 "fg_name $ob" dissonauro || true
+sleep 0.5
+wait_for 5 bar_ok yes && ok "the bar is along the bottom, a few rows high" || bad "the bar is along the bottom: $(own_bounds)"
+# The version note of the old launcher takes the bar's lines until a layer opens.
+rex "${X[@]}" send -b "$ob" p >/dev/null; sleep 0.3
+wait_for 5 bar_rows yes && ok "the bar draws its rule, then the breadcrumb and a key" || bad "the bar draws its rule, then the breadcrumb and a key: $(screen)"
+rex "${X[@]}" send-key -b "$ob" esc >/dev/null; sleep 0.3
+rex "${X[@]}" send-key -b "$ob" j >/dev/null; sleep 0.3
+wait_for 5 own_bounds '[0.15,0.15,0.7,0.7]' || true
+check "j moves the float to the panel's bounds" "$(own_bounds)" '[0.15,0.15,0.7,0.7]'
+rex "${X[@]}" send-key -b "$ob" esc >/dev/null; sleep 0.3
+wait_for 5 bar_ok yes && ok "esc gives the bar back" || bad "esc gives the bar back: $(own_bounds)"
+rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null
+wait_for 5 overlays 0 && ok "ctrl+c closes the bar" || bad "ctrl+c closes the bar: $(overlays) left"
+# A bar_height of 0.2 is the bar's height on the return from the panel too: the
+# launcher passes its bounds to the binary as DZ_BAR_BOUNDS.
+sed -i 's/setup({ style = "bar", icons = "plain"/setup({ style = "bar", bar_height = 0.2, icons = "plain"/' "$dir/init.lua"
+rex "${X[@]}" config reload >/dev/null 2>&1
+bar_20() { own_bounds | jq -r 'if length == 4 and .[0] == 0 and .[2] == 1 and ((.[1] + .[3]) - 1 | fabs) < 0.000001 and ((.[3] - 0.2) | fabs) < 0.000001 then "yes" else "no" end'; }
+run dz_overlay "$shell"
+wait_for 5 overlays 1 || true
+ob=$(overlay_block)
+wait_for 5 "fg_name $ob" dissonauro || true
+sleep 0.5
+wait_for 5 bar_20 yes && ok "bar_height 0.2 opens the bar at 0.2 of the tab" || bad "bar_height 0.2 opens the bar at 0.2 of the tab: $(own_bounds)"
+rex "${X[@]}" send-key -b "$ob" j >/dev/null; sleep 0.3
+rex "${X[@]}" send-key -b "$ob" esc >/dev/null; sleep 0.3
+wait_for 5 bar_20 yes && ok "esc gives the bar back at 0.2" || bad "esc gives the bar back at 0.2: $(own_bounds)"
+rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null
+wait_for 5 overlays 0 && ok "ctrl+c closes the bar at 0.2" || bad "ctrl+c closes the bar at 0.2: $(overlays) left"
+sed -i 's/setup({ style = "bar", bar_height = 0.2, icons = "plain"/setup({ icons = "plain"/' "$dir/init.lua"
+rex "${X[@]}" config reload >/dev/null 2>&1
+
 echo "launcher icons (lua)"
 # The launcher passes --icons plain only when plain is set, and setup
 # refuses another value; checked in plain Lua with rex stubbed out.
@@ -260,6 +311,42 @@ $1"); }
   check "--theme terminal for terminal" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1", "nerd", "terminal"):find(" --theme terminal", 1, true)) ~= nil)')" true
   check "setup refuses a bad theme" "$(lua_check 'print(pcall(require("dissonauro").setup, { theme = "neon" }))')" 'false	dissonauro: theme must be "macchiato" or "terminal", got neon'
   check "setup takes terminal" "$(lua_check 'print(pcall(require("dissonauro").setup, { theme = "terminal" }))')" true
+  # The style goes in the float's env, not a flag: an older binary ignores
+  # DZ_STYLE and starts (as a panel in the bar's bounds), where --style would stop it.
+  check "no --style in the launcher" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1", "nerd", "macchiato"):find("--style", 1, true)) ~= nil)')" false
+  check "no DZ_STYLE by default" "$(lua_check 'print(require("dissonauro.overlay").env(false, nil, nil, nil) or "none")')" none
+  check "no DZ_STYLE for panel" "$(lua_check 'print(require("dissonauro.overlay").env(false, nil, nil, "panel") or "none")')" none
+  check "DZ_STYLE=bar for bar" "$(lua_check 'print(require("dissonauro.overlay").env(false, nil, nil, "bar", {0, 0.88, 1, 0.12}).DZ_STYLE)')" bar
+  check "DZ_BAR_BOUNDS for bar" "$(lua_check 'print(require("dissonauro.overlay").env(false, nil, nil, "bar", {0, 0.8, 1, 0.2}).DZ_BAR_BOUNDS)')" "0,0.8,1,0.2"
+  check "setup refuses a bad style" "$(lua_check 'print(pcall(require("dissonauro").setup, { style = "strip" }))')" 'false	dissonauro: style must be "panel" or "bar", got strip'
+  check "setup takes bar" "$(lua_check 'print(pcall(require("dissonauro").setup, { style = "bar" }))')" true
+  check "setup refuses a bar_height over 0.4" "$(lua_check 'print(pcall(require("dissonauro").setup, { style = "bar", bar_height = 0.5 }))')" 'false	dissonauro: bar_height must be a number from 0.05 to 0.4, got 0.5'
+  check "setup refuses a bar_height under 0.05" "$(lua_check 'print(pcall(require("dissonauro").setup, { bar_height = 0.04 }))')" 'false	dissonauro: bar_height must be a number from 0.05 to 0.4, got 0.04'
+  check "setup refuses a text bar_height" "$(lua_check 'print(pcall(require("dissonauro").setup, { bar_height = "tall" }))')" 'false	dissonauro: bar_height must be a number from 0.05 to 0.4, got tall'
+  check "setup takes bar_height 0.4" "$(lua_check 'print(pcall(require("dissonauro").setup, { bar_height = 0.4 }))')" true
+  # The bar's float opens along the bottom of the tab, whatever overlay_bounds says.
+  bar_float() { # setup argument -> the float's bounds
+    lua_check 'local act, req
+rex = { action = function(a) act = a end, bind = function() end,
+  call = function() return nil, "no app" end,
+  session = { view = function() return { active_window_id = "w", windows = { { window_id = "w", layers = {} } } } end,
+    new_layer = function(a) req = a return { block_ids = { "ov" } } end } }
+require("dissonauro").setup('"$1"')
+act.run({ block_id = "b" })
+print(table.concat(req.bounds, " "))'
+  }
+  check "the panel float keeps overlay_bounds" "$(bar_float '{}')" "0.15 0.15 0.7 0.7"
+  check "the bar float is along the bottom" "$(bar_float '{ style = "bar" }')" "0 0.88 1 0.12"
+  check "the bar ignores overlay_bounds" "$(bar_float '{ style = "bar", overlay_bounds = { 0.1, 0.1, 0.5, 0.5 } }')" "0 0.88 1 0.12"
+  check "bar_height sets the bar float" "$(bar_float '{ style = "bar", bar_height = 0.2 }')" "0 0.8 1 0.2"
+  check "the bar float's env carries its bounds" "$(lua_check 'local act, req
+rex = { action = function(a) act = a end, bind = function() end,
+  call = function() return nil, "no app" end,
+  session = { view = function() return { active_window_id = "w", windows = { { window_id = "w", layers = {} } } } end,
+    new_layer = function(a) req = a return { block_ids = { "ov" } } end } }
+require("dissonauro").setup({ style = "bar", bar_height = 0.2 })
+act.run({ block_id = "b" })
+print(req.layout.block.options.env.DZ_BAR_BOUNDS)')" "0,0.8,1,0.2"
   # The leader's float with rex stubbed out: the leader is bound, and the
   # float gets DZ_PASSTHROUGH only when the leader is ctrl+a.
   float_env() { # setup argument -> "<leader> <DZ_PASSTHROUGH, or none>"

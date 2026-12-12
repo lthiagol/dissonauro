@@ -46,6 +46,15 @@ type Model struct {
 	// Hosts lists the other servers for the navigatrs; nil reads this
 	// server only.
 	Hosts func() ([]places.Host, error)
+	// Bar is set for --style bar: the float is the bar along the bottom of the
+	// tab, and the panel only while the screen needs it (bar.go).
+	Bar bool
+	// BarBounds are the bar's bounds from the launcher (DZ_BAR_BOUNDS); nil
+	// takes defaultBarBounds. panelOn is set when the float is the panel's size.
+	BarBounds []float64
+	panelOn   bool
+	// expanded is set when "?" opens a layer's full list in the panel (bar).
+	expanded bool
 	// PassCtrlA is set when the leader is ctrl+a (DZ_PASSTHROUGH): a ctrl+a
 	// pressed in the overlay goes to the target instead.
 	PassCtrlA bool
@@ -104,10 +113,23 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clampOffset()
 	case tea.KeyMsg:
 		m.info = ""
-		return m, m.key(msg.String(), msg)
+		cmd := m.key(msg.String(), msg)
+		m.sync()
+		return m, cmd
 	case tea.MouseMsg:
+		if m.noted() && msg.Button == tea.MouseButtonLeft {
+			// A tap on a note in the bar runs nothing: the keys under the
+			// note are not the ones the user sees. The release clears it, so
+			// the press that starts the tap leaves the note as it is.
+			if msg.Action == tea.MouseActionRelease {
+				m.clearNote()
+			}
+			return m, nil
+		}
 		m.info = ""
-		return m, m.mouse(msg)
+		cmd := m.mouse(msg)
+		m.sync()
+		return m, cmd
 	case serverMsg, hostsMsg:
 		return m, m.arrived(msg)
 	case keymapMsg:
@@ -176,6 +198,9 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 
 // click runs what is drawn at (x, y). The side borders are inert.
 func (m *Model) click(x, y int) tea.Cmd {
+	if m.Bar && !m.wantsPanel() {
+		return m.barClick(x, y)
+	}
 	if m.prompt != nil || m.width < 4 || m.height < 2 || x < 1 || x > m.width-2 {
 		return nil
 	}
@@ -223,7 +248,11 @@ func (m *Model) back() {
 	if m.onRoot() {
 		return
 	}
-	if m.nav == nil || m.nav.pick == nil {
+	switch {
+	case m.expanded:
+		// The full list goes back to the bar's keys, on the same layer.
+		m.expanded = false
+	case m.nav == nil || m.nav.pick == nil:
 		m.layer = nil
 	}
 	m.nav, m.help = nil, false
@@ -300,6 +329,10 @@ func (m *Model) clampOffset() {
 
 // press runs the item (or opens the layer) on key k of this screen.
 func (m *Model) press(k string) tea.Cmd {
+	if m.layer != nil && k == "?" && m.Bar {
+		m.expanded = true
+		return nil
+	}
 	if m.layer == nil {
 		switch k {
 		case "j":

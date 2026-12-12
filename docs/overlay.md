@@ -31,7 +31,7 @@ server holding the session ── session.new_layer: a float running
   the window, the leader pressed in it focuses it (or passes a `ctrl+a`
   through, see Leader); pressed from another pane, it closes that float and
   opens one over this pane. `setup{ leader,
-  overlay_bounds }` binds the leader (default `ctrl+a`) to it; the
+  overlay_bounds, style }` binds the leader (default `ctrl+a`) to it; the
   action is titled "Managr" (category "Managr"), so the command palette opens
   the overlay on devices without the leader. The module has nothing else:
   no Rex modes, no Lua tools, no pickers.
@@ -394,6 +394,46 @@ done, idle). The UI asks a role, never a colour.
 The launcher passes `--theme terminal` only when `setup{ theme = "terminal" }`
 (default `"macchiato"`; another value is a setup error). The root's agent tally
 (`◉1 ◐2`) is dimmed; the states are coloured where a row names one.
+
+## Bar style
+
+`setup{ style = "bar" }` (default `"panel"`) draws the overlay as a thin float
+along the bottom of the tab instead of the framed panel. The launcher passes
+it as `DZ_STYLE=bar` in the float's environment, with `DZ_BAR_BOUNDS` (the
+bar's bounds as `x,y,w,h`), so an older binary still starts: it ignores the
+variables and draws the framed panel in the bar's bounds, a few rows high,
+until `dissonauro update`. The binary's `--style panel|bar` (else `DZ_STYLE`)
+is for running it by hand; without `DZ_BAR_BOUNDS` the bar is the bottom 0.12
+of the tab.
+
+- **Shape.** A rule across the top, then the breadcrumb and the screen's keys
+  on the rows under it: `dissonauro › panes │ v split right · s split down …
+  ? more`. Each key is one segment (`key label`); a segment never splits, and
+  the ones that do not fit go to the next row. What does not fit on the last
+  row ends it with `…  ? more`. The keys are the screen's own (the root's
+  search, go to, layers and tools; a layer's items, narrowed by its `/`
+  filter). Split variants of the tools are not on the bar; the `?` sheet has
+  them. A tap on a segment does what its key does.
+- **Rows.** The bar draws as many rows of keys as its float has: a rule and
+  the keys, or with one row, the breadcrumb and keys with no rule. Zero rows
+  draw nothing. The overlay does not resize the bar to fit its rows; the float
+  is the launcher's bounds.
+- **The panel instead.** A navigatr (places, agents, search), a prompt or
+  confirm, the `?` sheet, and a layer's full list take the panel. On the root
+  `?` opens the sheet; on a layer `?` (the `? more` mark) opens the layer's
+  whole list in the panel, and `esc` goes back to the bar on the same layer.
+  The overlay resizes its own float (`session.resize_layer`) to the panel's
+  bounds while the panel shows, and back to the bar's bounds (`DZ_BAR_BOUNDS`)
+  when the screen returns.
+- **Messages.** While a message is on the message line it takes the rows, in
+  full width, in its colour; the breadcrumb and keys come back when it clears.
+  A tap on the bar clears the message or note and runs nothing, so the keys
+  under it are not run by accident. Keys still work while it shows.
+- **Size.** `bar_height` (default `0.12`, from `0.05` to `0.4`) is the bar's
+  height as a fraction of the tab. The launcher opens the float at the bottom
+  at that height, and `overlay_bounds` does not apply. The binary gets the same
+  bounds as `DZ_BAR_BOUNDS`, so the bar goes back to them after the panel.
+  Rex rounds the float's rows, so the keys follow the rows the float has.
 
 ## Icons
 

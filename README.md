@@ -91,8 +91,16 @@ require("dissonauro").setup({
   overlay_bounds = { 0.15, 0.15, 0.7, 0.7 }, -- x, y, w, h as fractions of the tab
   icons = "nerd",                            -- Nerd Font icons; "plain" for UTF-8 symbols only
   theme = "macchiato",                       -- Catppuccin colours; "terminal" for the terminal's own
+  style = "panel",                           -- framed panel; "bar" for a thin float along the bottom
+  bar_height = 0.12,                         -- the bar's height as a fraction of the tab, 0.05 to 0.4
 })
 ```
+
+`style = "bar"` draws the overlay as a thin strip along the bottom of the tab,
+with the screen's keys on its rows; navigatrs, prompts and the `?` sheet open
+the panel (`docs/overlay.md`, "Bar style"). An older binary ignores it and draws
+the framed panel in the bar's rows; `dissonauro update` brings the bar. The
+bar is `bar_height` of the tab high.
 
 The overlay draws Nerd Font icons by default. With a font that lacks them,
 set `icons = "plain"` (the launcher then runs `dissonauro overlay --icons

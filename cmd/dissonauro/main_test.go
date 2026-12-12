@@ -70,6 +70,42 @@ func TestUseTheme(t *testing.T) {
 	}
 }
 
+func TestUseStyle(t *testing.T) {
+	cases := []struct{ flag, env, want string }{
+		{"", "", "panel"},
+		{"bar", "", "bar"},
+		{"", "bar", "bar"},
+		{"panel", "bar", "panel"},
+	}
+	for _, c := range cases {
+		got, err := useStyle(c.flag, c.env)
+		if err != nil || got != c.want {
+			t.Errorf("useStyle(%q, %q) = %q, %v; want %q", c.flag, c.env, got, err, c.want)
+		}
+	}
+	if _, err := useStyle("strip", ""); err == nil || err.Error() != `unknown style "strip" (want panel or bar)` {
+		t.Errorf("err %v", err)
+	}
+	if _, err := useStyle("", "strip"); err == nil {
+		t.Error("DZ_STYLE=strip was accepted")
+	}
+}
+
+func TestParseBarBounds(t *testing.T) {
+	got, err := parseBarBounds("0,0.8,1,0.2")
+	if err != nil || !slices.Equal(got, []float64{0, 0.8, 1, 0.2}) {
+		t.Errorf("parseBarBounds = %v, %v", got, err)
+	}
+	if got, err := parseBarBounds(""); got != nil || err != nil {
+		t.Errorf("empty = %v, %v; want none", got, err)
+	}
+	for _, bad := range []string{"0,0.8,1", "0,0.8,1,x", "0,0.8,1,0", "0,NaN,1,0.2", "0,0.8,1,Inf"} {
+		if _, err := parseBarBounds(bad); err == nil {
+			t.Errorf("parseBarBounds(%q) was accepted", bad)
+		}
+	}
+}
+
 func TestAllOptionsNoReload(t *testing.T) {
 	t.Setenv("DZ_NO_RELOAD", "")
 	t.Setenv("DZ_BASE_URL", "")
