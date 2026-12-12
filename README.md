@@ -107,9 +107,10 @@ The root shows `session › tab › pane` of the target, then the `go to`,
 `layers` and `tools` sections; a key opens a layer or runs an item. One-shot items close
 the overlay (focusing the target), `↻` items keep it open. In every screen:
 `esc` clears the filter, else goes back, else closes; `⌫` back; `ctrl+c`
-close; `/` filter (`enter` keeps it); `↑ ↓ pgup pgdn ctrl+d ctrl+u` or the
+close; `/` filter (`enter` keeps it, and in places, agents and search runs the row); `↑ ↓ pgup pgdn ctrl+d ctrl+u` or the
 wheel scroll. On touch devices, tap a row to run it and tap the footer's
-`esc back` or `ctrl+c close`.
+`esc back` or `ctrl+c close`. On the root, `/` searches every action and every
+pane in one ranked list (`docs/overlay.md`, "Search").
 `j` opens the places navigatr (`docs/navigatrs.md`): a tree of the sessions,
 tabs and panes of this server and of every host in `rex hosts list` (or the
 `DZ_HOSTS_FILE` lines), with each pane's agent state. `j` `k` move, `space`

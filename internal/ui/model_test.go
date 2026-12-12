@@ -178,16 +178,6 @@ func TestFilterNarrowsAndEscClearsFirst(t *testing.T) {
 	has(t, m, "two › Window")
 }
 
-func TestFilterMatchesHintsAndDropsEmptySections(t *testing.T) {
-	m, _ := newModel(t, 90, 30)
-	press(m, "/")
-	typeText(m, "reorder")
-	has(t, m, "t  tabs")
-	lacks(t, m, "tools", "n  navigation")
-	press(m, "esc")
-	has(t, m, "tools", "n  navigation")
-}
-
 func TestRepeatItemStays(t *testing.T) {
 	m, f := newModel(t, 90, 30)
 	cmd := press(m, "n", "l")
@@ -560,14 +550,11 @@ func TestWheelScrolls(t *testing.T) {
 
 func TestTapWhileFilteringEndsTheFilter(t *testing.T) {
 	m, f := newModel(t, 90, 30)
-	press(m, "/")
-	typeText(m, "pa")
-	tap(m, 20, lineOf(t, m, "p  panes"))
-	has(t, m, "› panes")
-	lacks(t, m, "█")
-	press(m, "z")
+	press(m, "p", "/")
+	typeText(m, "zoom")
+	tap(m, 20, lineOf(t, m, "z  zoom / unzoom"))
 	if got := strings.Join(methods(f), " "); got != "session.zoom_block session.focus_block" {
-		t.Errorf("z after the tap did not zoom, calls %s", got)
+		t.Errorf("the tap did not zoom, calls %s", got)
 	}
 }
 

@@ -121,6 +121,7 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 | root | `?` | every binding of Rex's keymap, filterable, read only (see Native keys) | `client.keymap` | |
 | | `j` | places navigatr (`go to` section, above `layers`, hint `N sessions`): every server's sessions, tabs and panes; `enter` / tap jumps there | see docs/navigatrs.md | |
 | | `a` | agents navigatr (`go to`, hint the agents by state, `◉1 ◐2`): every pane with an agent on every server, most urgent first; `enter` / tap jumps there | see docs/navigatrs.md | |
+| | `/` | search: every action of every layer and tool, and every pane, in one ranked list; `enter` / tap runs an action or jumps to a pane | see Search | |
 | | `n` | navigation layer | | |
 | | `p` | panes layer | | |
 | | `s` | sessions layer (managr's "workspaces") | | |
@@ -172,7 +173,7 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 | | `1`–`9` | show float N of the tab (minimized ones too) | `set_layer_state` normal + focus | |
 
 Every layer: `esc` clears the filter, else goes back, else closes; `⌫` back;
-`ctrl+c` close; `/` filter; `↑ ↓ pgup pgdn ctrl+d ctrl+u` scroll.
+`ctrl+c` close; `/` filter (ranked, see Filters); `↑ ↓ pgup pgdn ctrl+d ctrl+u` scroll.
 
 "This float" in the floats layer is the float holding the target; on a tiled
 pane those actions say so and do nothing. Unfloat (panes `u`) and the float
@@ -180,12 +181,12 @@ actions never touch the overlay's own float.
 
 Hosts: `c` and `d` open the host picker: the hosts the places navigatr reads
 (`DZ_HOSTS_FILE`, else `rex hosts list`), read when it opens. A row is the
-host's label, then its endpoint dimmed. `/` filters by label or endpoint,
-`enter` or a tap picks the row (the app acts on the label), `esc` goes back to
-the layer. Nothing runs until a row is picked. No hosts says `no hosts`; a list
-that cannot be read shows its error on the message line; an error from the app
-shows there too, with the picker open. `f` asks the app for the port (the
-overlay closes).
+host's label, then its endpoint dimmed. `/` filters the hosts fuzzily, ranked
+as the places are (Filters). `enter` or a tap picks the row (the app acts on
+the label), `esc` goes back to the layer. Nothing runs until a row is picked.
+No hosts says `no hosts`; a list that cannot be read shows its error on the
+message line; an error from the app shows there too, with the picker open.
+`f` asks the app for the port (the overlay closes).
 
 Config reload (`c` `r`) calls `server.config_reload`, as `rex config reload`
 does. A clean reload says `config reloaded` on the message line in the info
@@ -210,6 +211,40 @@ argv, cwd the target's) ; a minimized one → `set_layer_state` normal + focus;
 a visible one → focus it. The overlay then exits without refocusing the target.
 A tool whose program is not on the overlay's PATH (`exec.LookPath`) is not
 listed (the overlay runs on the same machine as the tool).
+
+## Filters
+
+Every `/` filter matches with `internal/fuzzy`, fzf-style: the query's
+characters must occur in the text in order, not next to each other. Case is
+ignored unless the query has a capital letter. A match scores higher for
+characters that follow each other, for characters that start a word (after a
+space, `/`, `-`, `_` or `›`) and for the text's first character; gaps cost.
+
+- A layer: the rows that match keep their sections, and are ranked within
+  each section. A heading is drawn only over the rows that match.
+- The places navigatr and the agents navigatr: ranked as one list
+  (docs/navigatrs.md, "Filters").
+- The root: `/` is the search (below), not a filter of the root's sections.
+- The host picker: ranked the same way, its rows the label then the endpoint
+  (see Hosts). Its `enter` only ends the typing; a second `enter` picks.
+
+In the places and agents rows the matched characters are drawn in the key
+colour, bold.
+
+## Search
+
+`/` on the root opens one list: every action of every layer and of the tools,
+each as `layer › description` with the keys of its Rex action dimmed (the
+layer's icon), then every pane of every server, each as its name then
+`server › session › tab` (the pane icon). The list is ranked by the query;
+with no query it is in that order. The panes are the root's read of every
+server, taken when the overlay opened (docs/navigatrs.md, "Root"): a server
+that answers after `/` joins the list.
+
+`enter`, while the query is typed or after, runs the cursor's row, or a tap
+does: an action runs as its key does (an item that asks, asks; a `↻` item
+keeps the search open), a pane jumps there as in places.
+`esc` clears the query, else goes back to the root.
 
 ## Native keys
 
@@ -277,7 +312,8 @@ of the target; then sections (`go to`, `layers`, `tools`) whose rows are
 dimmed. In a layer the rows are `key  description`, repeatable ones marked
 (e.g. `↻`), grouped under a heading per section (panes: `split`, `move`,
 `size`, `pane`), the sections in the order their first item has in the table;
-a heading is drawn only over rows that match the filter. A footer names the
+a heading is drawn only over rows that match the filter, and the rows that
+match are ranked within it (Filters). A footer names the
 keys that work on this screen (`esc back · / filter · ctrl+c close`); a
 message line for errors; the position (`12/44`) in the bottom border when the
 list scrolls.
@@ -322,6 +358,7 @@ internal/actions/            one func per action, over rex.Client; returns what 
 internal/ui/                 bubbletea model, rendering, filter, scroll, input prompt
 internal/keys/               Rex's keymap (client.keymap): bindings, actions, Mac glyphs
 internal/layers/             the layer and item table above (data, not code paths)
+internal/fuzzy/              the matcher of every filter: fzf-style, scores and matched positions
 internal/places/             reads every server into servers › sessions › tabs › panes (no UI)
 internal/icons/              every symbol drawn, one table, two sets (Nerd, Plain)
 internal/theme/              every colour drawn, one table by role, two palettes (Macchiato, Terminal)

@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -33,6 +34,9 @@ type navigatr struct {
 	// agents is set for the agents navigatr: the same reads, drawn as a
 	// list of agents (agents.go).
 	agents bool
+	// search is set for the root's search: every action and every pane, in
+	// one ranked list (search.go).
+	search bool
 	// pick is set for the host picker: the same list, rows of hosts, and
 	// a pick runs an action on the host (hosts.go).
 	pick *hostPick
@@ -136,7 +140,7 @@ func (m *Model) arrived(msg tea.Msg) tea.Cmd {
 		if n != m.nav {
 			return nil
 		}
-		if msg.index == 0 && !n.moved && !n.agents {
+		if msg.index == 0 && !n.moved && !n.agents && !n.search {
 			if id := m.targetID(); id != "" {
 				n.cursor = id
 			}
@@ -181,20 +185,37 @@ type navRow struct {
 	err, server string
 	// picked is the host a picker row runs its action on.
 	picked *places.Host
+	// act is the layer item a search row runs.
+	act *layers.Item
+	// extra are the words the filter matches and nothing draws: a pane's
+	// label, app and msg, a server's name.
+	extra []string
+	// match is the positions in drawn() the query matched, for the highlight.
+	match []int
 }
 
-// rows is the tree as drawn now: folds applied, or all open while filtering.
+// navRows is the list as drawn now: the root's search and the agents list
+// are ranked by the query, the places are ranked while a query is typed, else
+// they are the tree with its folds.
 func (m *Model) navRows() []navRow {
 	n := m.nav
-	if n.pick != nil {
+	switch {
+	case n.pick != nil:
 		return m.pickRows()
-	}
-	if n.agents {
+	case n.agents:
 		return m.agentRows()
+	case n.search:
+		return rankRows(m.filter, m.searchRows())
+	case m.filter != "":
+		return rankRows(m.filter, m.paneRows())
 	}
-	q := strings.ToLower(m.filter)
+	return m.treeRows()
+}
+
+// treeRows is the tree with its folds applied.
+func (m *Model) treeRows() []navRow {
+	n := m.nav
 	multi := len(n.servers) > 1
-	isFolded := func(id string) bool { return q == "" && n.folded[id] }
 	var rows []navRow
 	for si, slot := range n.servers {
 		sid := fmt.Sprint(si)
@@ -205,14 +226,10 @@ func (m *Model) navRows() []navRow {
 		}
 		switch {
 		case !slot.loaded:
-			if q == "" {
-				rows = append(rows, navRow{id: sid, text: label, icon: icons.Prefix(icons.Server), hint: "loading…", dimmed: true})
-			}
+			rows = append(rows, navRow{id: sid, text: label, icon: icons.Prefix(icons.Server), hint: "loading…", dimmed: true})
 			continue
 		case slot.data.Unreachable:
-			if q == "" || strings.Contains(strings.ToLower(label), q) {
-				rows = append(rows, navRow{id: sid, text: label, icon: icons.Prefix(icons.Server), hint: "unreachable", dimmed: true})
-			}
+			rows = append(rows, navRow{id: sid, text: label, icon: icons.Prefix(icons.Server), hint: "unreachable", dimmed: true})
 			continue
 		}
 		var sub []navRow
@@ -222,11 +239,11 @@ func (m *Model) navRows() []navRow {
 			if si == 0 && i < 9 {
 				num = i + 1
 			}
-			sub = append(sub, m.sessionRows(si, slot, ss, num, depth, q, isFolded)...)
+			sub = append(sub, m.sessionRows(si, slot, ss, num, depth)...)
 			all = append(all, ss.Panes()...)
 		}
-		if multi && (len(sub) > 0 || q == "") {
-			f := isFolded(sid)
+		if multi {
+			f := n.folded[sid]
 			r := navRow{id: sid, text: label, icon: icons.Prefix(icons.Server), foldable: true, folded: f, stop: f}
 			if f {
 				r.hint = places.Count(all).String()
@@ -241,27 +258,12 @@ func (m *Model) navRows() []navRow {
 	return rows
 }
 
-func (m *Model) sessionRows(si int, slot serverSlot, ss places.Session, num, depth int, q string, isFolded func(string) bool) []navRow {
+func (m *Model) sessionRows(si int, slot serverSlot, ss places.Session, num, depth int) []navRow {
 	sid := fmt.Sprint(si) + "/" + ss.ID
 	place := func(block string) *actions.Place { return slotPlace(slot, ss, block) }
 	target := ""
 	if si == 0 {
 		target = m.ctx.Target
-	}
-	matches := func(w places.Window, p places.Pane) bool {
-		if q == "" {
-			return true
-		}
-		app := ""
-		if p.Agent != nil {
-			app = p.Agent.App
-		}
-		for _, s := range []string{p.Title, p.Label, app, ss.Label, w.Label, slot.host.Label} {
-			if strings.Contains(strings.ToLower(s), q) {
-				return true
-			}
-		}
-		return false
 	}
 	paneRow := func(id string, d int, w places.Window, p places.Pane, prefix string) navRow {
 		icon := icons.Prefix(icons.Pane)
@@ -285,7 +287,7 @@ func (m *Model) sessionRows(si int, slot serverSlot, ss places.Session, num, dep
 		r.hint = strings.Join(hint, " · ")
 		return r
 	}
-	f := isFolded(sid)
+	f := m.nav.folded[sid]
 	head := navRow{id: sid, depth: depth, text: ss.Label, icon: icons.Prefix(icons.Sess), num: num, foldable: true, folded: f, stop: f,
 		hint: places.Count(ss.Panes()).String(), place: place(activePane(ss, target)),
 		err: ss.Err, server: slot.host.Label}
@@ -296,28 +298,20 @@ func (m *Model) sessionRows(si int, slot serverSlot, ss places.Session, num, dep
 	lone := len(ss.Windows) == 1
 	for _, w := range ss.Windows {
 		wid := sid + "/" + w.ID
-		var panes []navRow
-		for _, p := range w.Panes {
-			if matches(w, p) {
-				d := depth + 2
-				if lone {
-					d = depth + 1
-				}
-				panes = append(panes, paneRow(wid+"/"+p.BlockID, d, w, p, ""))
-			}
-		}
-		if len(panes) == 0 {
+		if len(w.Panes) == 0 {
 			continue
 		}
 		switch {
 		case lone:
-			body = append(body, panes...)
+			for _, p := range w.Panes {
+				body = append(body, paneRow(wid+"/"+p.BlockID, depth+1, w, p, ""))
+			}
 		case len(w.Panes) == 1:
 			// A tab with one pane shares its row: `tab · title`.
 			r := paneRow(wid+"/"+w.Panes[0].BlockID, depth+1, w, w.Panes[0], w.Label+" · ")
 			body = append(body, r)
 		default:
-			wf := isFolded(wid)
+			wf := m.nav.folded[wid]
 			tr := navRow{id: wid, depth: depth + 1, text: w.Label, icon: icons.Prefix(icons.Tab), foldable: true, folded: wf, stop: wf,
 				place: place(focusedPane(w, target))}
 			if wf {
@@ -326,11 +320,10 @@ func (m *Model) sessionRows(si int, slot serverSlot, ss places.Session, num, dep
 				continue
 			}
 			body = append(body, tr)
-			body = append(body, panes...)
+			for _, p := range w.Panes {
+				body = append(body, paneRow(wid+"/"+p.BlockID, depth+2, w, p, ""))
+			}
 		}
-	}
-	if len(body) == 0 && q != "" {
-		return nil
 	}
 	return append([]navRow{head}, body...)
 }
@@ -426,7 +419,8 @@ func (m *Model) navLine(r navRow, cw int) string {
 		}
 		mark = sym.Render(icons.State(r.state)) + " "
 	}
-	s := keyStyle().Render(num) + strings.Repeat("  ", r.depth) + dimStyle().Render(fold) + r.icon + mark + style.Render(name)
+	s := keyStyle().Render(num) + strings.Repeat("  ", r.depth) + dimStyle().Render(fold) + r.icon + mark +
+		highlight(name, span(r.match, 0, utf8.RuneCountInString(name)), style)
 	if r.hint != "" || r.hintState != "" {
 		s += "  " + hintText(r)
 	}
@@ -435,7 +429,9 @@ func (m *Model) navLine(r navRow, cw int) string {
 
 // hintText is the dimmed hint, led by its agent state's symbol when it has one.
 func hintText(r navRow) string {
-	hint := dimStyle().Render(r.hint)
+	// The hint follows the name and its two spaces.
+	at := utf8.RuneCountInString(r.text) + 2
+	hint := highlight(r.hint, span(r.match, at, utf8.RuneCountInString(r.hint)), dimStyle())
 	if r.hintState == "" {
 		return hint
 	}
@@ -492,6 +488,9 @@ func (m *Model) navKey(k string) (tea.Cmd, bool) {
 	}
 	if n.agents {
 		return m.agentsKey(k)
+	}
+	if n.search {
+		return m.searchKey(k)
 	}
 	switch k {
 	case "j", "k", "up", "down", "enter":
@@ -575,6 +574,9 @@ func (m *Model) navEnter(r navRow) tea.Cmd {
 	n := m.nav
 	if r.picked != nil {
 		return m.pickHost(r.picked)
+	}
+	if r.act != nil {
+		return m.runItem(*r.act)
 	}
 	if r.place == nil {
 		if !r.foldable {

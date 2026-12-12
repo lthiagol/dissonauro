@@ -31,7 +31,8 @@ type Model struct {
 	// nav is the open navigatr, nil otherwise.
 	nav *navigatr
 	// hints is the read of all servers started when the overlay opens, for
-	// the root's go to hints (docs/navigatrs.md, "Root").
+	// the root's go to hints (docs/navigatrs.md, "Root") and the root's search,
+	// which lists its places.
 	hints *navigatr
 	// keymap is Rex's keymap, read when the overlay opens (keymap.go): nil
 	// until the read answers, keymapErr if it failed.
@@ -134,8 +135,7 @@ func (m *Model) key(k string, msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	if m.filtering {
-		m.filterKey(k, msg)
-		return nil
+		return m.filterKey(k, msg)
 	}
 	switch k {
 	case "esc":
@@ -144,6 +144,9 @@ func (m *Model) key(k string, msg tea.KeyMsg) tea.Cmd {
 		m.back()
 		return nil
 	case "/":
+		if m.onRoot() {
+			return m.openSearch()
+		}
 		m.filtering = true
 		m.msg = ""
 		return nil
@@ -229,28 +232,46 @@ func (m *Model) back() {
 	m.reread()
 }
 
-func (m *Model) filterKey(k string, msg tea.KeyMsg) {
+// filterKey types the query. enter ends the typing: on a navigatr (places,
+// agents, the root's search) it also runs the highlighted row, as enter does
+// with no query. The host picker keeps its extra enter, since a pick acts on
+// the host.
+func (m *Model) filterKey(k string, msg tea.KeyMsg) tea.Cmd {
 	switch k {
 	case "enter":
 		m.filtering = false
+		if m.nav != nil && m.nav.pick == nil {
+			return m.navKeyMove(k)
+		}
 	case "esc":
 		m.filtering = false
 		m.setFilter("")
 	case "backspace":
 		r := []rune(m.filter)
 		if len(r) > 0 {
-			m.setFilter(string(r[:len(r)-1]))
+			m.edit(string(r[:len(r)-1]))
 		}
 	default:
 		if msg.Type == tea.KeyRunes || msg.Type == tea.KeySpace {
-			m.setFilter(m.filter + string(msg.Runes))
+			m.edit(m.filter + string(msg.Runes))
 		}
 	}
+	return nil
 }
 
 func (m *Model) setFilter(q string) {
 	m.filter = q
 	m.offset = 0
+}
+
+// edit changes the query as it is typed. The ranking changes with it, so a
+// navigatr's cursor goes back to the top row, the best match.
+func (m *Model) edit(q string) {
+	m.setFilter(q)
+	if m.nav != nil {
+		m.nav.cursor = ""
+		m.settle()
+	}
 }
 
 // scroll handles the scroll keys; they work while the filter is typed too.
@@ -305,20 +326,25 @@ func (m *Model) press(k string) tea.Cmd {
 		return nil
 	}
 	for _, it := range m.layer.Items {
-		if it.Key != k {
-			continue
+		if it.Key == k {
+			return m.runItem(it)
 		}
-		if it.Ask == layers.AskHost {
-			return m.openPicker(it)
-		}
-		if it.Ask != layers.AskNothing {
-			m.prompt = &prompt{item: it, value: []rune(m.current(it.Current))}
-			m.msg = ""
-			return nil
-		}
-		return m.run(it, "")
 	}
 	return nil
+}
+
+// runItem does what the item's key does: an item that asks for a host opens
+// the picker, one that asks for text or yes/no opens its prompt, the rest run.
+func (m *Model) runItem(it layers.Item) tea.Cmd {
+	switch {
+	case it.Ask == layers.AskHost:
+		return m.openPicker(it)
+	case it.Ask != layers.AskNothing:
+		m.prompt = &prompt{item: it, value: []rune(m.current(it.Current))}
+		m.msg = ""
+		return nil
+	}
+	return m.run(it, "")
 }
 
 // current is the name a rename starts from.

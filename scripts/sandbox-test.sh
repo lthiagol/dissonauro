@@ -4,7 +4,8 @@
 # leader is bound to the launcher, the launcher opens the overlay binary,
 # whose actions reach the sandbox, the overlay names both versions when
 # the launcher's version differs from its own, the places navigatr lists
-# a second sandbox server named in DZ_HOSTS_FILE (never `rex hosts`), and the
+# a second sandbox server named in DZ_HOSTS_FILE (never `rex hosts`) and a
+# fuzzy query in it finds that server's session, and the
 # agents navigatr lists a pane that reported a status, a ctrl+a pressed in
 # the overlay reaches the pane beside the shell, and a ctrl+a the
 # client takes before the overlay does (the leader run from the overlay) does
@@ -140,6 +141,13 @@ shows() { screen | grep -qF -- "$1" && echo yes || echo no; }
 wait_for 5 "shows farsess" yes && ok "lists the other server's session" || bad "lists the other server's session: $(screen)"
 check "lists this server's session" "$(shows ' T ')" yes
 check "names both servers" "$(shows local)$(shows box)" yesyes
+# A fuzzy query finds the other server's session: fsess is not a substring of farsess.
+# The check waits for the flat row's own text (server › session), which the
+# tree never draws, so it cannot pass on the tree still showing farsess.
+flat_row() { shows "box › farsess"; }
+rex "${X[@]}" send -b "$ob" / >/dev/null
+rex "${X[@]}" send -b "$ob" fsess >/dev/null
+wait_for 5 flat_row yes && ok "a fuzzy query finds the other server's session" || bad "a fuzzy query finds the other server's session: $(screen)"
 rex "${X[@]}" send-key -b "$ob" ctrl+c >/dev/null
 wait_for 5 overlays 0 && ok "ctrl+c closes the navigatr" || bad "ctrl+c closes the navigatr"
 

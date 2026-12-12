@@ -27,10 +27,10 @@ func agentRank(state string) int {
 
 // agentRows is the list as drawn now: agents sorted by state, then by server,
 // session, tab and pane order; then a row per server still loading or
-// unreachable.
+// unreachable. A filter ranks the agents by how well they match instead, and
+// hides the servers.
 func (m *Model) agentRows() []navRow {
 	n := m.nav
-	q := strings.ToLower(m.filter)
 	multi := len(n.servers) > 1
 	type agentRow struct {
 		rank int
@@ -42,20 +42,16 @@ func (m *Model) agentRows() []navRow {
 		label := slot.host.Label
 		switch {
 		case !slot.loaded:
-			if q == "" {
-				rest = append(rest, navRow{id: fmt.Sprint(si), text: label, hint: "loading…", dimmed: true})
-			}
+			rest = append(rest, navRow{id: fmt.Sprint(si), text: label, hint: "loading…", dimmed: true})
 			continue
 		case slot.data.Unreachable:
-			if q == "" {
-				rest = append(rest, navRow{id: fmt.Sprint(si), text: label, hint: "unreachable", dimmed: true})
-			}
+			rest = append(rest, navRow{id: fmt.Sprint(si), text: label, hint: "unreachable", dimmed: true})
 			continue
 		}
 		for _, ss := range slot.data.Sessions {
 			for _, w := range ss.Windows {
 				for _, p := range w.Panes {
-					if p.Agent == nil || !agentMatches(q, p, ss, w, label) {
+					if p.Agent == nil {
 						continue
 					}
 					where := []string{ss.Label, w.Label}
@@ -73,33 +69,30 @@ func (m *Model) agentRows() []navRow {
 					as = append(as, agentRow{agentRank(p.Agent.State), navRow{
 						id:   strings.Join([]string{fmt.Sprint(si), ss.ID, w.ID, p.BlockID}, "/"),
 						text: name, state: p.Agent.State, hint: hint, stop: true,
-						place: slotPlace(slot, ss, p.BlockID)}})
+						place: slotPlace(slot, ss, p.BlockID), extra: []string{p.Label, p.Agent.App, label}}})
 				}
 			}
 		}
 	}
 	sort.SliceStable(as, func(i, j int) bool { return as[i].rank < as[j].rank })
 	var rows []navRow
-	for i, a := range as {
-		if i < 9 {
-			a.row.num = i + 1
-		}
+	for _, a := range as {
 		rows = append(rows, a.row)
 	}
-	return append(rows, rest...)
-}
-
-// agentMatches is the filter: title, app, msg, session, tab, server.
-func agentMatches(q string, p places.Pane, ss places.Session, w places.Window, server string) bool {
-	if q == "" {
-		return true
+	if m.filter != "" {
+		rows = rankRows(m.filter, rows)
+	} else {
+		rows = append(rows, rest...)
 	}
-	for _, s := range []string{p.Title, p.Agent.App, p.Agent.Msg, ss.Label, w.Label, server} {
-		if strings.Contains(strings.ToLower(s), q) {
-			return true
+	// Digits aim at the first nine agents, in the order drawn.
+	k := 0
+	for i := range rows {
+		if rows[i].stop && k < 9 {
+			k++
+			rows[i].num = k
 		}
 	}
-	return false
+	return rows
 }
 
 // agentsKey handles the agents navigatr's keys; false for the common ones.

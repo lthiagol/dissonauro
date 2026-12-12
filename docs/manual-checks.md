@@ -49,3 +49,17 @@ Rows marked "app action, not checked in a sandbox" name app actions taken from t
 - Hosts `f`: the app asks which port to forward and the overlay closes (app action `client.host.forward_port`).
 - Config `r` with a good config: the message line says `config reloaded` in green and the overlay stays open; any key clears it.
 - Config `r` with a broken init.lua: the message line shows `config: …` in red and the overlay stays open.
+
+## Fuzzy search (u16)
+
+- Press `j`, then `/` and type `tl` (letters of a pane's name, not next to each other): the panes that match are one list, the top one under the cursor; the matched letters are in mauve, bold on Macchiato.
+- Press `j`, `/` and type `zzz`: the message line is empty and the list says `nothing matches`; `esc` clears it and the tree is back with its folds.
+- Press `/` on the root with nothing typed: the first row is `navigation › focus pane left`, then the other layers' items, the tools, then the panes; `esc` goes back to the root.
+- Press `/`, type `split`, then `enter`: `split right` runs at once and the overlay closes with the target focused.
+- Press `/`, type a pane's name, then `enter`: the overlay closes and the focus is on that pane (also on another device's server when its app is connected there).
+- Press `/`, type `resize`, then `enter`: `resize left` (the top match) runs and the search stays open.
+- Press `j`, `/`, type a pane's name, then `enter` with no second press: the overlay closes on that pane.
+- Press `o`, `c`, `/`, type `wrk`: only `work` stays, its matched letters in mauve, bold; `enter` ends the typing, a second `enter` picks it.
+- Press `p`, then `/` and type `pn`: `rename pane` is listed, `pn` matched in mauve bold; the section heading `pane` stays above it.
+- Press `a` with a working and a blocked agent, then `/` and type the working one's title: it is the top row; `esc` clears the query and the blocked one is first again.
+- With `setup{ theme = "terminal" }`: the matched letters use the terminal's own key colour, bold, with no panel background change.

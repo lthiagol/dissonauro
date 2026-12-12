@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -44,19 +43,16 @@ func (m *Model) hostList() ([]places.Host, error) {
 	return m.Hosts()
 }
 
-// pickRows are the hosts the filter keeps, in the list's order. A row is the
-// host's label, then its endpoint dimmed.
+// pickRows are the hosts the filter keeps, ranked as the places are (docs/
+// overlay.md, "Filters"); with no query, the list's order. A row is the host's
+// label, then its endpoint dimmed.
 func (m *Model) pickRows() []navRow {
-	q := strings.ToLower(m.filter)
 	var rows []navRow
 	for i := range m.nav.pick.hosts {
 		h := &m.nav.pick.hosts[i]
-		if q != "" && !strings.Contains(strings.ToLower(h.Label), q) && !strings.Contains(strings.ToLower(h.Server), q) {
-			continue
-		}
 		rows = append(rows, navRow{id: fmt.Sprint(i), text: h.Label, hint: h.Server, stop: true, picked: h})
 	}
-	return rows
+	return rankRows(m.filter, rows)
 }
 
 // pickKey handles the picker's keys: the cursor moves and enter picks. The

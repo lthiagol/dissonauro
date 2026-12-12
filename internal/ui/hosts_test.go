@@ -3,7 +3,10 @@ package ui
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/lthiagol/dissonauro/internal/places"
 	"github.com/lthiagol/dissonauro/internal/rex"
@@ -78,6 +81,41 @@ func TestHostsPickerFilters(t *testing.T) {
 	typeText(m, "b.sock")
 	has(t, m, "box  unix:///b.sock")
 	lacks(t, m, "work")
+}
+
+func TestHostsPickerFilterIsFuzzyAndRanked(t *testing.T) {
+	m, f := hostsModel(t, places.Host{Label: "bigbox", Server: "unix:///x.sock"}, places.Host{Label: "box", Server: "unix:///b.sock"})
+	press(m, "o", "c", "/")
+	typeText(m, "box")
+	// enter ends the typing and keeps the query; a pick is its own enter.
+	if quits(press(m, "enter")) || len(f.Dos) != 0 {
+		t.Fatalf("enter while typing picked: dos %#v", f.Dos)
+	}
+	if !quits(press(m, "enter")) {
+		t.Fatal("enter did not pick the best match")
+	}
+	if len(f.Dos) != 1 || f.Dos[0].Args["host"] != "box" {
+		t.Errorf("dos %#v, want box, the best match over bigbox", f.Dos)
+	}
+}
+
+func TestHostsPickerFilterMatchesLettersInOrder(t *testing.T) {
+	m, _ := hostsModel(t, twoHosts...)
+	press(m, "o", "c", "/")
+	typeText(m, "bx")
+	has(t, m, "box  unix:///b.sock")
+	lacks(t, m, "work")
+}
+
+func TestHostsPickerHighlightsTheMatch(t *testing.T) {
+	truecolor(t)
+	m, _ := hostsModel(t, twoHosts...)
+	press(m, "o", "c", "/")
+	typeText(m, "wk")
+	// work is the cursor's row, so its matched w is drawn reversed too.
+	if want := keyStyle().Bold(true).Inherit(lipgloss.NewStyle().Reverse(true)).Render("w"); !strings.Contains(m.View(), want) {
+		t.Errorf("the matched w is not drawn in the key colour, bold:\n%q", m.View())
+	}
 }
 
 func TestHostsPickerWithNoHostsSaysSo(t *testing.T) {

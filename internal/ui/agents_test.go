@@ -87,6 +87,17 @@ func TestAgentDigitAimsAndEnterJumps(t *testing.T) {
 	}
 }
 
+func TestAgentFilterEnterJumpsWhileTyping(t *testing.T) {
+	m, f := agentsModel(t, false)
+	run(m, press(m, "a"), nil)
+	f.Responses["session.list_clients"] = `{"clients":[{"client_id":"app1","info":{"kind":"app"}}]}`
+	press(m, "/")
+	typeText(m, "codex")
+	if !quits(press(m, "enter")) {
+		t.Fatalf("enter while typing did not jump to the best match: %v", m.msg)
+	}
+}
+
 func TestAgentTapJumpsRemote(t *testing.T) {
 	m, f := agentsModel(t, true)
 	run(m, press(m, "a"), nil)
@@ -97,7 +108,7 @@ func TestAgentTapJumpsRemote(t *testing.T) {
 
 func TestAgentFilterFields(t *testing.T) {
 	for q, want := range map[string]string{
-		"thinking": "◐ claude-code", "codex": "○ codex", "fix the": "● fix the bug",
+		"thinking": "◐ claude-code", "codex": "○ codex|◉ claude-code", "fix the": "● fix the bug",
 		"play": "◐ claude-code", "box": "◉ claude-code", "far": "◉ claude-code",
 	} {
 		m, _ := agentsModel(t, true)

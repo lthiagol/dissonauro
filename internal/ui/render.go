@@ -2,11 +2,13 @@ package ui
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/lthiagol/dissonauro/internal/fuzzy"
 	"github.com/lthiagol/dissonauro/internal/icons"
 	"github.com/lthiagol/dissonauro/internal/layers"
 	"github.com/lthiagol/dissonauro/internal/theme"
@@ -33,17 +35,41 @@ type row struct {
 	also []string
 }
 
-func (r row) matches(q string) bool {
+// rank is how well the row matches q: its best score over its key, label,
+// hint and also words; ok is false when none of them matches.
+func (r row) rank(q string) (score int, ok bool) {
 	if q == "" {
-		return true
+		return 0, true
 	}
-	q = strings.ToLower(q)
 	for _, s := range append([]string{r.key, r.label, r.hint}, r.also...) {
-		if strings.Contains(strings.ToLower(s), q) {
-			return true
+		if m, hit := fuzzy.Find(q, s); hit && (!ok || m.Score > score) {
+			score, ok = m.Score, true
 		}
 	}
-	return false
+	return score, ok
+}
+
+// matching are the rows the filter keeps: best first while filtering, ties in
+// their order.
+func (m *Model) matching(rs []row) []row {
+	type ranked struct {
+		row   row
+		score int
+	}
+	var hits []ranked
+	for _, r := range rs {
+		if score, ok := r.rank(m.filter); ok {
+			hits = append(hits, ranked{r, score})
+		}
+	}
+	if m.filter != "" {
+		sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
+	}
+	out := make([]row, len(hits))
+	for i, h := range hits {
+		out[i] = h.row
+	}
+	return out
 }
 
 // section is a heading and its rows; one with no rows is not drawn.
@@ -123,10 +149,8 @@ func (m *Model) sectionLines(secs []section) []line {
 	var lines []line
 	for _, s := range secs {
 		var rows []line
-		for _, r := range s.rows {
-			if r.matches(m.filter) {
-				rows = append(rows, line{text: fitRow(r, labelW, cw), key: r.key})
-			}
+		for _, r := range m.matching(s.rows) {
+			rows = append(rows, line{text: fitRow(r, labelW, cw), key: r.key})
 		}
 		if len(rows) == 0 {
 			continue
@@ -213,7 +237,7 @@ func cut(s string, w int) string { return ansi.Truncate(s, max(w, 0), "") }
 // blank line, or a layer's hint.
 func (m *Model) header() []string {
 	cw := m.contentWidth()
-	if m.nav != nil || m.help {
+	if m.help || (m.nav != nil && !m.nav.search) {
 		return nil
 	}
 	if m.layer != nil {
@@ -397,6 +421,8 @@ func (m *Model) crumb() string {
 		return "dissonauro › " + m.nav.pick.act.Desc
 	case m.nav != nil && m.nav.agents:
 		return "dissonauro › agents"
+	case m.nav != nil && m.nav.search:
+		return "dissonauro › search"
 	case m.nav != nil:
 		return "dissonauro › places"
 	case m.help:

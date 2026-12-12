@@ -57,7 +57,7 @@ A tree: server › session › tab › pane.
 | `space` | fold or open what the cursor is in |
 | `x` | fold every session, or open everything when all are folded |
 | `h` `←` / `l` `→` | fold what the cursor is in / open a folded row |
-| `/` | filter (title, label, app, session, tab, server); every fold opens while filtering |
+| `/` | filter: a ranked list of panes while a query is typed (Filters); clearing it brings the tree back |
 
 Common keys as in every screen (`esc`, `⌫`, `ctrl+c`, scroll, footer taps).
 Rearranging (managr's `r`) is not part of this step.
@@ -82,6 +82,24 @@ To pane P in session S on server H:
 4. Close the overlay without refocusing the target, when P is not in the
    target's window. When P is in the target's window, focus P and close.
 
+### Filters
+
+A query (`/`, then the typed text) turns the places into one flat list of
+panes, ranked by how well the query matches (`internal/fuzzy`, overlay.md
+"Filters"). A row is the pane's name, then `server › session › tab` dimmed;
+the server is left out when there is one server. The row's agent state symbol
+goes before the name. The query is matched against the drawn row (the name,
+two spaces, `server › session › tab`) as one text, so a match may take runes
+from the name and the location together. The pane's label, the server's name,
+the session's, the tab's, and the agent's app and msg are each matched on
+their own, never joined with the drawn row. The matched characters are drawn
+in the key colour, bold.
+
+- The cursor goes to the best match as the query changes. `enter` runs it at
+  once, as it does on a pane row: it jumps while the query is typed.
+- Servers that are still loading or unreachable are not listed while filtering.
+- Clearing the query (`esc`) brings the tree back with its folds.
+
 ## Agents: `a`
 
 Every pane with an agent, across all servers, sorted by state: blocked, error,
@@ -91,8 +109,10 @@ server part when there is one server). `msg` (when set) is shown dimmed after
 the title.
 
 `1`–`9` aim at row N (move the cursor), `enter` or a tap jumps (as above), `/`
-filters by title, app, msg, session, tab, server. No agents: one dimmed line
-`no agents`.
+ranks the agents by how well their title, app, msg, session, tab or server
+match (the same matcher as the places; the state order comes back when the
+query is cleared). While filtering, the loading and unreachable servers are not
+listed. No agents: one dimmed line `no agents`.
 
 ## Root
 
@@ -103,6 +123,10 @@ go to
   j  places     3 sessions
   a  agents     ◉1 ◐2
 ```
+
+`/` on the root opens the search (overlay.md, "Search"): every action and every
+pane, in one ranked list. Its panes are this read, so the search does not read
+the servers again; a server that answers after `/` joins the list.
 
 The hints come from one read of all servers started when the overlay opens
 (the same reader); until it arrives they are empty. Opening a navigatr reads

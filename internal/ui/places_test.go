@@ -173,12 +173,20 @@ func TestFilterOpensFolds(t *testing.T) {
 	lacks(t, m, "tail")
 	press(m, "/")
 	typeText(m, "tail")
-	has(t, m, "logs · tail", "two")
+	has(t, m, "tail  two › logs")
 	lacks(t, m, "play", "right")
-	press(m, "enter")
-	press(m, "j")
 	if !strings.HasSuffix(cursorID(m), "/block:logs") {
 		t.Fatalf("cursor while filtered: %q", cursorID(m))
+	}
+}
+
+func TestFilterEnterJumpsWhileTyping(t *testing.T) {
+	m, _ := placesModel(t, false)
+	openPlaces(t, m)
+	press(m, "/")
+	typeText(m, "tail")
+	if !quits(press(m, "enter")) {
+		t.Fatalf("enter while typing did not jump to the best match: %v", m.msg)
 	}
 }
 
