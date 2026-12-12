@@ -35,6 +35,9 @@ type Model struct {
 	// Hosts lists the other servers for the navigatrs; nil reads this
 	// server only.
 	Hosts func() ([]places.Host, error)
+	// PassCtrlA is set when the leader is ctrl+a (DZ_PASSTHROUGH): a ctrl+a
+	// pressed in the overlay goes to the target instead.
+	PassCtrlA bool
 	// filter is the query; filtering is true while it is being typed.
 	filter    string
 	filtering bool
@@ -97,6 +100,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) key(k string, msg tea.KeyMsg) tea.Cmd {
 	if k == "ctrl+c" {
 		return m.close()
+	}
+	if k == "ctrl+a" && m.PassCtrlA {
+		return m.outcome(actions.PassThrough(m.ctx, ""))
 	}
 	if m.prompt != nil {
 		return m.promptKey(k, msg)
@@ -352,7 +358,11 @@ func (m *Model) promptKey(k string, msg tea.KeyMsg) tea.Cmd {
 
 // run runs an action and does what its outcome says.
 func (m *Model) run(it layers.Item, input string) tea.Cmd {
-	o := it.Run(m.ctx, input)
+	return m.outcome(it.Run(m.ctx, input))
+}
+
+// outcome does what an action's outcome says.
+func (m *Model) outcome(o actions.Outcome) tea.Cmd {
 	if o.Target != "" {
 		m.ctx.Target = o.Target
 	}

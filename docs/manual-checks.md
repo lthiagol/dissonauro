@@ -3,6 +3,12 @@
 What only a real Rex app on a device can show. One heading per unit; one line
 per check: what to do, then what to expect.
 
+## Leader ctrl+a (u13)
+
+- Press `ctrl+a` alone on the Mac, iPad or iPhone: the overlay opens (no `space` needed).
+- In a shell at a prompt, type a line, move the cursor away, then `ctrl+a` twice: the cursor jumps to the start of the line and the overlay does not stay open.
+- Press `ctrl+a`, then `p`, then `ctrl+a`: a `^A` is typed into the pane and the overlay closes (docs/overlay.md, "Leader").
+
 ## Macchiato theme and breadcrumb (u12)
 
 - Open the overlay on the Mac or iPad: the panel is dark blue-grey on every cell, keys mauve, headings blue.

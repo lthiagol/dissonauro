@@ -88,6 +88,9 @@ func overlay(args []string) int {
 	ctx := &actions.Ctx{Client: client, Target: *target, Self: os.Getenv("REX_BLOCK")}
 	m := ui.New(ctx, layers.NewRoot(layers.Tools(exec.LookPath)), v)
 	m.Note(ui.VersionMismatch(*launcher, version))
+	// The launcher sets DZ_PASSTHROUGH=ctrl+a when the leader is ctrl+a, so
+	// a ctrl+a pressed in the overlay reaches the target (docs/overlay.md).
+	m.PassCtrlA = os.Getenv("DZ_PASSTHROUGH") == "ctrl+a"
 	// The navigatrs read this server's hosts list, or DZ_HOSTS_FILE (tests).
 	hostsFile := os.Getenv("DZ_HOSTS_FILE")
 	m.Hosts = func() ([]places.Host, error) { return places.Hosts(hostsFile, update.CLIRex) }

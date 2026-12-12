@@ -5,7 +5,10 @@
 # whose actions reach the sandbox, the overlay names both versions when
 # the launcher's version differs from its own, the places navigatr lists
 # a second sandbox server named in DZ_HOSTS_FILE (never `rex hosts`), and the
-# agents navigatr lists a pane that reported a status.
+# agents navigatr lists a pane that reported a status, a ctrl+a pressed in
+# the overlay reaches the pane beside the shell, and a ctrl+a the
+# client takes before the overlay does (the leader run from the overlay) does
+# too.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -63,7 +66,7 @@ echo "config"
 km=$(rex "${X[@]}" keymap --json)
 check "no diagnostics" "$(jq -c '.diagnostics // []' <<<"$km")" "[]"
 check "no modes" "$(jq -c '[.modes[]?.name]' <<<"$km")" '[]'
-check "leader" "$(jq -r '.bindings[] | select(.keys==["ctrl+a","space"]) | .action' <<<"$km")" "dz_overlay"
+check "leader" "$(jq -r '.bindings[] | select(.keys==["ctrl+a"]) | .action' <<<"$km")" "dz_overlay"
 check "no ctrl+a a" "$(jq -c '[.bindings[] | select(.keys==["ctrl+a","a"])]' <<<"$km")" "[]"
 
 sid=$(rex "${X[@]}" new T --json | jq -r .session_id)
@@ -108,6 +111,11 @@ shows_note() { rex "${X[@]}" block capture -b "$ob" --unwrap 2>/dev/null | sed '
 wait_for 5 shows_note yes && ok "names both versions on a mismatch" || bad "names both versions on a mismatch: no '$note' on screen"
 run dz_overlay "$shell"
 check "a second press opens no second one" "$(overlays)" "1"
+# Pressed from the shell, not from the overlay, so the open overlay was replaced
+# by one over the shell: the keys below go to the new one.
+ob=$(overlay_block)
+wait_for 5 "fg_name $ob" dissonauro || true
+sleep 0.5
 
 before=$(tiled)
 rex "${X[@]}" send -b "$ob" p >/dev/null; sleep 0.3
@@ -167,6 +175,84 @@ $1"); }
   check "--theme terminal for terminal" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1", "nerd", "terminal"):find(" --theme terminal", 1, true)) ~= nil)')" true
   check "setup refuses a bad theme" "$(lua_check 'print(pcall(require("dissonauro").setup, { theme = "neon" }))')" 'false	dissonauro: theme must be "macchiato" or "terminal", got neon'
   check "setup takes terminal" "$(lua_check 'print(pcall(require("dissonauro").setup, { theme = "terminal" }))')" true
+  # The leader's float with rex stubbed out: the leader is bound, and the
+  # float gets DZ_PASSTHROUGH only when the leader is ctrl+a.
+  float_env() { # setup argument -> "<leader> <DZ_PASSTHROUGH, or none>"
+    lua_check 'local act, bound, req
+rex = { action = function(a) act = a end, bind = function(k, n) bound = { k, n } end,
+  session = { view = function() return { active_window_id = "w", windows = { { window_id = "w", layers = {} } } } end,
+    new_layer = function(a) req = a return { block_ids = { "ov" } } end } }
+require("dissonauro").setup('"$1"')
+act.run({ block_id = "b" })
+local e = req.layout.block.options.env
+print(bound[1] .. " " .. tostring(e and e.DZ_PASSTHROUGH or "none"))'
+  }
+  check "default leader is ctrl+a, its float passes it through" "$(float_env '{}')" "ctrl+a ctrl+a"
+  check "a custom leader gets no passthrough" "$(float_env '{ leader = "f1" }')" "f1 none"
+  check "ctrl+a > space gets no passthrough" "$(float_env '{ leader = "ctrl+a > space" }')" "ctrl+a > space none"
+  # The leader with a fake Rex that keeps layers and logs each call: "new <target>"
+  # per overlay opened, "close <layer>", "focus <layer>", "block.event <block> ctrl+a"
+  # for the ctrl+a key press sent to a block. event_err makes that call fail.
+  overlay_fake=$(cat <<'LUA'
+local act, layers, log, seq, event_err = nil, {}, {}, 0, nil
+rex = { action = function(a) act = a end, bind = function() end,
+  call = function(m, a)
+    local p = a.event.payload
+    local key = (p.key == "key_a" and p.mods == "ctrl" and p.action == "press") and "ctrl+a" or "?"
+    log[#log + 1] = m .. " " .. a.block_id .. " " .. key
+    if event_err then return nil, event_err end
+    return {}
+  end,
+  session = {
+    view = function() return { active_window_id = "w", windows = { { window_id = "w", layers = layers } } } end,
+    new_layer = function(a)
+      seq = seq + 1
+      local ov = "ov" .. seq
+      layers[#layers + 1] = { layer_id = "L" .. seq, kind = "floating", blocks = { { block_id = ov, label = "dz:overlay" } } }
+      log[#log + 1] = "new " .. a.layout.block.options.command[3]:match("%-%-target '([^']*)'")
+      return { layer_id = "L" .. seq, block_ids = { ov } }
+    end,
+    set_layer_state = function(a) log[#log + 1] = "focus " .. a.layer_id return {} end,
+    focus_block = function(a) log[#log + 1] = "focus_block " .. a.block_id return {} end,
+    close_layer = function(a)
+      log[#log + 1] = "close " .. a.layer_id
+      for i, l in ipairs(layers) do
+        if l.layer_id == a.layer_id then table.remove(layers, i) break end
+      end
+      return {}
+    end,
+  } }
+LUA
+)
+  check "a leader from another pane replaces the overlay" "$(lua_check "$overlay_fake"'
+require("dissonauro").setup({})
+act.run({ session_id = "s", block_id = "a" })
+act.run({ session_id = "s", block_id = "b" })
+print(table.concat(log, " | "))')" "new a | close L1 | new b"
+  check "a ctrl+a from inside the overlay goes to the overlay, which passes it on" "$(lua_check "$overlay_fake"'
+require("dissonauro").setup({})
+act.run({ session_id = "s", block_id = "a" })
+act.run({ session_id = "s", block_id = "ov1" })
+print(table.concat(log, " | "))')" "new a | block.event ov1 ctrl+a"
+  check "a ctrl+a the overlay cannot be sent to closes it" "$(lua_check "$overlay_fake"'
+require("dissonauro").setup({})
+act.run({ session_id = "s", block_id = "a" })
+event_err = "bad_request"
+act.run({ session_id = "s", block_id = "ov1" })
+print(table.concat(log, " | "))')" "new a | block.event ov1 ctrl+a | close L1"
+  check "a ctrl+a from the overlay with a custom leader only focuses it" "$(lua_check "$overlay_fake"'
+require("dissonauro").setup({ leader = "f1" })
+act.run({ session_id = "s", block_id = "a" })
+act.run({ session_id = "s", block_id = "ov1" })
+print(table.concat(log, " | "))')" "new a | focus L1"
+  check "a ctrl+a after a config reload still reaches the overlay" "$(lua_check "$overlay_fake"'
+require("dissonauro").setup({})
+act.run({ session_id = "s", block_id = "a" })
+package.loaded["dissonauro"] = nil
+package.loaded["dissonauro.overlay"] = nil
+require("dissonauro").setup({})
+act.run({ session_id = "s", block_id = "ov1" })
+print(table.concat(log, " | "))')" "new a | block.event ov1 ctrl+a"
 else
   echo "  skip luajit not installed"
 fi
@@ -182,5 +268,55 @@ if command -v lazygit >/dev/null; then
 else
   echo "  skip lazygit not installed"
 fi
+
+echo "leader ctrl+a passes through"
+# A pane beside the shell runs cat -v in raw mode, so a ctrl+a that reaches it
+# shows as ^A (raw mode also stops the terminal echoing it). It is split in the
+# shell's window, where overlays() looks.
+pt=$(rex "${X[@]}" run -s "$sid" -b "$shell" --split=right --json -- sh -c 'stty raw -echo; cat -v' | jq -r '.block_ids[0]')
+sleep 0.5
+run dz_overlay "$pt"
+wait_for 5 overlays 1 || true
+check "opens over the pane" "$(overlays)" "1"
+ob=$(overlay_block)
+rex "${X[@]}" send-key -b "$ob" ctrl+a >/dev/null
+wait_for 5 overlays 0 && ok "ctrl+a closes the overlay" || bad "ctrl+a closes the overlay: $(overlays) left"
+pane_has_ctrl_a() { rex "${X[@]}" block capture -b "$pt" 2>/dev/null | grep -qF '^A' && echo yes || echo no; }
+wait_for 5 pane_has_ctrl_a yes && ok "the pane gets a ctrl+a" || bad "the pane gets a ctrl+a: $(rex "${X[@]}" block capture -b "$pt" 2>/dev/null)"
+
+echo "leader ctrl+a taken by the client (rex do dz_overlay in the overlay)"
+# The client runs the leader before the overlay sees the key, so the action
+# runs with the overlay focused and the launcher sends the ctrl+a to the
+# overlay, which types it into its target.
+ctrl_a_count() { rex "${X[@]}" block capture -b "$pt" 2>/dev/null | grep -o '\^A' | wc -l | tr -d ' '; }
+before=$(ctrl_a_count)
+run dz_overlay "$pt"
+wait_for 5 overlays 1 || true
+ob=$(overlay_block)
+wait_for 5 "fg_name $ob" dissonauro || true
+sleep 0.5
+run dz_overlay "$ob"
+wait_for 5 overlays 0 && ok "the leader closes the overlay" || bad "the leader closes the overlay: $(overlays) left"
+wait_for 5 ctrl_a_count $((before + 1)) && ok "the pane gets a ctrl+a from the leader" || bad "the pane gets a ctrl+a from the leader: $(ctrl_a_count) ^A"
+
+echo "leader ctrl+a taken by the client after the target moved"
+# The overlay opens over pa, moves its target right to pt with a navigation key,
+# then the client takes the leader. The ctrl+a goes to pt, the current target,
+# and not to pa, the pane the overlay opened over.
+pa=$(rex "${X[@]}" run -s "$sid" -b "$shell" --split=below --json -- sh -c 'stty raw -echo; cat -v' | jq -r '.block_ids[0]')
+sleep 0.5
+pa_count() { rex "${X[@]}" block capture -b "$pa" 2>/dev/null | grep -o '\^A' | wc -l | tr -d ' '; }
+before=$(ctrl_a_count)
+run dz_overlay "$pa"
+wait_for 5 overlays 1 || true
+ob=$(overlay_block)
+wait_for 5 "fg_name $ob" dissonauro || true
+sleep 0.5
+rex "${X[@]}" send -b "$ob" n >/dev/null; sleep 0.3
+rex "${X[@]}" send -b "$ob" l >/dev/null; sleep 0.3
+run dz_overlay "$ob"
+wait_for 5 overlays 0 && ok "the leader closes the overlay after a move" || bad "the leader closes the overlay after a move: $(overlays) left"
+wait_for 5 ctrl_a_count $((before + 1)) && ok "the pane moved to gets the ctrl+a" || bad "the pane moved to gets the ctrl+a: $(ctrl_a_count) ^A"
+check "the pane the overlay opened over gets none" "$(pa_count)" "0"
 
 exit $fail

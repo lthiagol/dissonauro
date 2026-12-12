@@ -52,6 +52,8 @@ func keyMsg(k string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyEnter}
 	case "ctrl+c":
 		return tea.KeyMsg{Type: tea.KeyCtrlC}
+	case "ctrl+a":
+		return tea.KeyMsg{Type: tea.KeyCtrlA}
 	case "ctrl+u":
 		return tea.KeyMsg{Type: tea.KeyCtrlU}
 	case "down":
@@ -212,6 +214,71 @@ func TestOneShotFocusesTargetAndQuits(t *testing.T) {
 	want := "session.zoom_block session.focus_block"
 	if got := strings.Join(methods(f), " "); got != want {
 		t.Errorf("calls %s, want %s", got, want)
+	}
+}
+
+// ctrlAWrites is what the target got: the write of a literal ctrl+a (0x01),
+// or "" when there was none.
+func ctrlAWrites(f *rex.Fake) string {
+	for _, c := range f.Calls {
+		if c.Method == "block.method" && c.Args["method"] == "write" {
+			if args, ok := c.Args["args"].(map[string]any); ok && args["data"] == "\x01" {
+				return "\x01"
+			}
+		}
+	}
+	return ""
+}
+
+func TestCtrlAPassesThroughAndCloses(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	m.PassCtrlA = true
+	if !quits(press(m, "ctrl+a")) {
+		t.Fatal("ctrl+a did not close the overlay")
+	}
+	if got := ctrlAWrites(f); got != "\x01" {
+		t.Errorf("target got %q, want a literal ctrl+a", got)
+	}
+	want := "block.method session.focus_block"
+	if got := strings.Join(methods(f), " "); got != want {
+		t.Errorf("calls %s, want %s", got, want)
+	}
+	if c := f.Calls[len(f.Calls)-1]; c.Args["block_id"] != target {
+		t.Errorf("focus went to %v, want the target", c.Args["block_id"])
+	}
+}
+
+func TestCtrlAAfterAnotherKeyPassesThrough(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	m.PassCtrlA = true
+	press(m, "p")
+	if !quits(press(m, "ctrl+a")) {
+		t.Fatal("ctrl+a after another key did not close the overlay")
+	}
+	if got := ctrlAWrites(f); got != "\x01" {
+		t.Errorf("target got %q after another key, want a literal ctrl+a", got)
+	}
+}
+
+func TestCtrlAAfterAClickPassesThrough(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	m.PassCtrlA = true
+	wheel(m, tea.MouseButtonWheelDown)
+	if !quits(press(m, "ctrl+a")) {
+		t.Fatal("ctrl+a after a mouse event did not close the overlay")
+	}
+	if got := ctrlAWrites(f); got != "\x01" {
+		t.Errorf("target got %q after a mouse event, want a literal ctrl+a", got)
+	}
+}
+
+func TestCtrlAWithoutPassthroughDoesNothing(t *testing.T) {
+	m, f := newModel(t, 90, 30)
+	if quits(press(m, "ctrl+a")) || m.Done {
+		t.Error("ctrl+a closed the overlay without DZ_PASSTHROUGH")
+	}
+	if got := ctrlAWrites(f); got != "" {
+		t.Errorf("target got %q without DZ_PASSTHROUGH", got)
 	}
 }
 

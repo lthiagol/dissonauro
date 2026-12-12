@@ -28,9 +28,9 @@ The idea: one prefix key summons dissonauro, which shows the next keys for
 every Rex element, so nothing has to be remembered.
 
 - **Leader `ctrl+a` alone** (default; `setup{ leader }` still sets it). No
-  other binding on the server uses `ctrl+a`. Pressing it twice: when the
-  overlay's first key is `ctrl+a`, it writes a literal `ctrl+a` to the target
-  pane and closes, so shells (start of line) and nested tmux/screen keep it.
+  other binding on the server uses `ctrl+a`. `ctrl+a` inside the overlay
+  writes a literal `ctrl+a` to the target pane and closes, so shells (start
+  of line) and nested tmux/screen keep it.
   Cost: the float opens and closes for an instant.
 - **Deeper layers:** a breadcrumb (`dissonauro › panes › resize`), keys grouped
   by section with icon and description. A coverage pass over `rex api list`

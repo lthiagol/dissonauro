@@ -236,6 +236,7 @@ func TestPaneOneShots(t *testing.T) {
 		{"zoom", Zoom, "", Close, call("session.zoom_block", map[string]any{"block_id": "block:t"})},
 		{"rename", RenamePane, "logs", Close, call("session.set_block_label", map[string]any{"block_id": "block:t", "label": "logs"})},
 		{"clear", ClearPane, "", Close, call("block.method", map[string]any{"block_id": "block:t", "method": "clear"})},
+		{"pass through", PassThrough, "", Close, call("block.method", map[string]any{"block_id": "block:t", "method": "write", "args": map[string]any{"data": "\x01"}})},
 		{"float", FloatPane, "", Close, call("session.float_block", map[string]any{"block_id": "block:t"})},
 	}
 	for _, tc := range cases {

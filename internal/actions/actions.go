@@ -334,6 +334,13 @@ func ClearPane(c *Ctx, _ string) Outcome {
 	return c.simple(Close, "block.method", map[string]any{"block_id": c.Target, "method": "clear"})
 }
 
+// PassThrough types a literal ctrl+a (0x01) into the target and closes with
+// the target focused: the leader pressed twice reaches the shell (start of
+// line) or a nested tmux (docs/overlay.md, "Leader").
+func PassThrough(c *Ctx, _ string) Outcome {
+	return c.simple(Close, "block.method", map[string]any{"block_id": c.Target, "method": "write", "args": map[string]any{"data": "\x01"}})
+}
+
 // FloatPane moves the target into its own float; it keeps focus on close.
 func FloatPane(c *Ctx, _ string) Outcome {
 	return c.simple(Close, "session.float_block", map[string]any{"block_id": c.Target})

@@ -26,6 +26,15 @@ local function find_layer(win, label)
   end
 end
 
+-- The overlay's own block id in layer.
+local function overlay_block(layer)
+  for _, b in ipairs(layer.blocks or {}) do
+    if b.label == O.LABEL then
+      return b.block_id
+    end
+  end
+end
+
 -- sh_quote makes s one single-quoted word for sh.
 local function sh_quote(s)
   return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
@@ -69,8 +78,50 @@ function O.script(dz, block_id, version, icons, theme)
   return table.concat(lines, "\n")
 end
 
--- Pressed again while one is open in the window, it focuses that one instead
--- of opening a second.
+-- env is the float's environment: the test's env, plus DZ_PASSTHROUGH=ctrl+a
+-- when the leader is ctrl+a, so the overlay types a ctrl+a into the pane when
+-- it is pressed in the overlay (docs/overlay.md, "Leader"). An env var, not a
+-- flag, so an older binary that does not know it still starts. nil when there
+-- is none.
+function O.env(passthrough, test_env)
+  local env = util.merge({}, test_env)
+  if passthrough then
+    env.DZ_PASSTHROUGH = "ctrl+a"
+  end
+  if next(env) == nil then
+    return nil
+  end
+  return env
+end
+
+-- The key press for ctrl+a, in the key shape of rex api describe client.key,
+-- which block.event takes too (checked in the sandbox).
+local CTRL_A_PRESS = {
+  key = "key_a", mods = "ctrl", consumed_mods = "", text = "",
+  unshifted_codepoint = 97, composing = false, action = "press",
+}
+
+-- A ctrl+a the client took before the overlay saw it (the overlay is focused,
+-- so the leader fired from inside it): the key goes to the overlay's own block,
+-- so the overlay handles it as a ctrl+a it reads itself. It types it into its
+-- current target and closes (docs/overlay.md, "Leader"). If the event cannot
+-- be sent, the overlay just closes.
+local function pass_through(ctx, layer, own)
+  local res, err = rex.call("block.event", {
+    session_id = ctx.session_id,
+    block_id = own,
+    event = { type = "key", payload = CTRL_A_PRESS },
+  })
+  if err == nil then
+    return res
+  end
+  return util.must(rex.session.close_layer({ layer_id = layer.layer_id }))
+end
+
+-- Pressed inside an open one, the leader focuses it, or with ctrl+a passes the
+-- key through. Pressed from another pane, it closes the open one and opens one
+-- over this pane, since the open one would type into the pane it was opened
+-- over.
 --
 -- test is for the sandbox tests only (setup's overlay_test): { program = path,
 -- env = {...} } runs a given binary against a given server. The command runs
@@ -78,7 +129,7 @@ end
 -- given by path rather than through env.PATH; env.DZ_BASE_URL and
 -- env.DZ_BIN_DIR point a bootstrap at a fake release and a temp dir. Left nil, the block runs `dissonauro` from the login PATH
 -- (installing it first if missing) with the server's own environment.
-function O.open(ctx, bounds, icons, theme, test)
+function O.open(ctx, bounds, icons, theme, passthrough, test)
   test = test or {}
   local view = util.must(rex.session.view({}))
   local win = util.window_of(view, ctx.block_id)
@@ -87,7 +138,14 @@ function O.open(ctx, bounds, icons, theme, test)
   end
   local layer = find_layer(win, O.LABEL)
   if layer then
-    return util.must(rex.session.set_layer_state({ layer_id = layer.layer_id, state = "normal", focus = true }))
+    local own = overlay_block(layer)
+    if ctx.block_id ~= own then
+      util.must(rex.session.close_layer({ layer_id = layer.layer_id }))
+    elseif passthrough then
+      return pass_through(ctx, layer, own)
+    else
+      return util.must(rex.session.set_layer_state({ layer_id = layer.layer_id, state = "normal", focus = true }))
+    end
   end
   local script = O.script(test.program or "dissonauro", ctx.block_id, O.VERSION, icons, theme)
   return util.must(rex.session.new_layer({
@@ -100,7 +158,7 @@ function O.open(ctx, bounds, icons, theme, test)
         label = O.LABEL,
         options = {
           command = { "sh", "-c", script },
-          env = test.env,
+          env = O.env(passthrough, test.env),
         },
       },
     },

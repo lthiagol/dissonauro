@@ -66,7 +66,8 @@ make test        # runs the launcher and the overlay in a throwaway Rex server,
 
 | Key | Does |
 | --- | --- |
-| `ctrl+a` `space` | open the overlay |
+| `ctrl+a` | open the overlay |
+| `ctrl+a` `ctrl+a` | send a `ctrl+a` to the pane (start of line in a shell); `docs/overlay.md`, "Leader" |
 | command palette: "Managr" | the same, without a keyboard |
 
 On touch devices, tap a row to run it (Rex passes taps as mouse events).
@@ -75,7 +76,7 @@ On touch devices, tap a row to run it (Rex passes taps as mouse events).
 
 ```lua
 require("dissonauro").setup({
-  leader = "ctrl+a > space",                 -- opens the overlay
+  leader = "ctrl+a",                         -- opens the overlay
   overlay_bounds = { 0.15, 0.15, 0.7, 0.7 }, -- x, y, w, h as fractions of the tab
   icons = "nerd",                            -- Nerd Font icons; "plain" for UTF-8 symbols only
   theme = "macchiato",                       -- Catppuccin colours; "terminal" for the terminal's own
@@ -93,8 +94,9 @@ are Catppuccin Macchiato by default; `theme = "terminal"` (or
 `dissonauro overlay --target <block>` is a managr-style TUI that runs in a
 float and acts on the target pane through the Rex API (`docs/overlay.md`).
 The launcher (`dz_overlay`, on the leader) opens it with the target set to
-the focused pane, or focuses the window's overlay if one is open; its own block
-comes from `$REX_BLOCK`. Run by hand, it needs a block id:
+the focused pane. If an overlay is open, the leader pressed in it focuses it (or
+passes a `ctrl+a` through), and pressed from another pane it replaces it; its own
+block comes from `$REX_BLOCK`. Run by hand, it needs a block id:
 
 ```sh
 dissonauro overlay --target "$REX_BLOCK"

@@ -28,8 +28,10 @@ server holding the session ── session.new_layer: a float running
   the program is found on the PATH its startup files set).
   `rex.session` calls go to the server that holds the session (`ctx.server`),
   so this works from the Mac config. If a `dz:overlay` float already exists in
-  the window, focus it instead of opening a second one. `setup{ leader,
-  overlay_bounds }` binds the leader (default `ctrl+a > space`) to it; the
+  the window, the leader pressed in it focuses it (or passes a `ctrl+a`
+  through, see Leader); pressed from another pane, it closes that float and
+  opens one over this pane. `setup{ leader,
+  overlay_bounds }` binds the leader (default `ctrl+a`) to it; the
   action is titled "Managr" (category "Managr"), so the command palette opens
   the overlay on devices without the leader. The module has nothing else:
   no Rex modes, no Lua tools, no pickers.
@@ -45,6 +47,34 @@ server holding the session ── session.new_layer: a float running
   float, and focus returns to the layer used before. Before exiting after an
   action that should leave focus on the target, call `session.focus_block`
   with the target.
+
+## Leader
+
+The default leader is `ctrl+a` alone. No binding on the server uses `ctrl+a`,
+and none may. A `ctrl+a` pressed in the overlay is not a command: the overlay
+types a literal `ctrl+a` (0x01) into the target pane and closes with the target
+focused, so a shell's start of line and a nested tmux keep it. The cost is that
+the float opens and closes at once.
+
+The launcher sets `DZ_PASSTHROUGH=ctrl+a` in the float's environment only when
+the leader is exactly `ctrl+a`; any other leader gets no pass-through. It is an
+environment variable, not a flag, so a binary too old to know it still starts.
+
+Rex's client may run the leader binding before the focused overlay gets the
+key. Then the overlay sees nothing, and the leader fires with the overlay as
+the focused block. The launcher then sends a `ctrl+a` key press to the
+overlay's own block (`block.event`), so the overlay handles it as one it read
+itself: it types the `ctrl+a` into its current target and closes. If the event
+cannot be sent, the launcher only closes the overlay. Either way a `ctrl+a`
+pressed in the overlay gives the same result, also after navigation has moved
+the target.
+
+The palette's "Managr" action, run while the overlay is focused, takes the same
+path: with the default leader it also sends the `ctrl+a` to the overlay, which
+types it into the target and closes.
+
+A leader pressed from another pane, while an overlay is open, closes that
+overlay and opens one over the new pane.
 
 ## The focus model
 
