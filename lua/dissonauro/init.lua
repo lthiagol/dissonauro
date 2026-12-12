@@ -22,7 +22,43 @@ local overlay = require("dissonauro.overlay")
 
 local M = {}
 
+-- The options setup takes. overlay_test is the sandbox tests' hook (docs/overlay.md,
+-- "Launcher"); any other key is refused, so a typo does not pass silently.
+local OPTIONS = {
+  leader = true, overlay_bounds = true, icons = true, theme = true,
+  style = true, bar_height = true, overlay_test = true,
+}
+
+-- check_options refuses an unknown key, naming the first in order.
+local function check_options(user)
+  local unknown = {}
+  for k in pairs(user or {}) do
+    if not OPTIONS[k] then
+      table.insert(unknown, tostring(k))
+    end
+  end
+  table.sort(unknown)
+  if #unknown > 0 then
+    error('dissonauro: unknown setup option "' .. unknown[1] .. '"', 0)
+  end
+end
+
+-- bounds_ok: overlay_bounds is {x, y, w, h}, fractions of the tab from 0 to 1,
+-- with a width and a height above 0. (NaN fails every comparison, so it is refused.)
+local function bounds_ok(b)
+  if type(b) ~= "table" or #b ~= 4 then
+    return false
+  end
+  for i = 1, 4 do
+    if not (type(b[i]) == "number" and b[i] >= 0 and b[i] <= 1) then
+      return false
+    end
+  end
+  return b[3] > 0 and b[4] > 0
+end
+
 function M.setup(user)
+  check_options(user)
   local opts = util.merge({
     leader = "ctrl+a",
     overlay_bounds = { 0.15, 0.15, 0.7, 0.7 },
@@ -31,6 +67,12 @@ function M.setup(user)
     style = "panel",
     bar_height = 0.12,
   }, user)
+  if type(opts.leader) ~= "string" or opts.leader == "" then
+    error('dissonauro: leader must be a key name such as "ctrl+a"', 0)
+  end
+  if not bounds_ok(opts.overlay_bounds) then
+    error("dissonauro: overlay_bounds must be {x, y, w, h} as fractions of the tab, from 0 to 1, with w and h above 0", 0)
+  end
   if opts.icons ~= "nerd" and opts.icons ~= "plain" then
     error('dissonauro: icons must be "nerd" or "plain", got ' .. tostring(opts.icons), 0)
   end

@@ -51,10 +51,9 @@ end
 -- the release's install.sh pinned to the launcher's version, then the
 -- overlay. A dev launcher, or a failed bootstrap, says so and waits for a key.
 -- DZ_BASE_URL points at another releases tree; only tests set it.
--- icons "plain" adds `--icons plain`; nerd, the binary's default, adds
--- nothing, so a newer launcher still runs an older binary. theme "terminal"
--- adds `--theme terminal`; macchiato, the binary's default, adds nothing.
-function O.script(dz, block_id, version, icons, theme)
+-- The icons and the theme are not flags here: O.env sets them, so an older
+-- binary that does not know them still starts.
+function O.script(dz, block_id, version)
   local q = sh_quote
   local lines = {
     "dz=" .. q(dz),
@@ -73,14 +72,7 @@ function O.script(dz, block_id, version, icons, theme)
     table.insert(lines, '  command -v "$dz" >/dev/null 2>&1 || dz="${DZ_BIN_DIR:-$HOME/.local/bin}/dissonauro"')
   end
   table.insert(lines, "fi")
-  local exec = 'exec "$dz" overlay --target ' .. q(block_id) .. " --launcher-version " .. q(version)
-  if icons == "plain" then
-    exec = exec .. " --icons plain"
-  end
-  if theme == "terminal" then
-    exec = exec .. " --theme terminal"
-  end
-  table.insert(lines, exec)
+  table.insert(lines, 'exec "$dz" overlay --target ' .. q(block_id) .. " --launcher-version " .. q(version))
   return table.concat(lines, "\n")
 end
 
@@ -137,10 +129,12 @@ end
 -- it is pressed in the overlay (docs/overlay.md, "Leader"), DZ_KEYMAP when
 -- keymap (app_keymap) is given, and when style is "bar", DZ_STYLE=bar and
 -- DZ_BAR_BOUNDS, the bar's bounds as x,y,w,h, which the binary goes back to
--- after the panel (panel, the binary's default, adds nothing). Env vars, not
--- flags, so an older binary that does not know them still starts: it ignores
--- them and draws the panel in the bar's bounds. nil when there is none.
-function O.env(passthrough, test_env, keymap, style, bounds)
+-- after the panel (panel, the binary's default, adds nothing). And DZ_ICONS=plain
+-- when icons is "plain", DZ_THEME=terminal when theme is "terminal" (nerd and
+-- macchiato, the binary's defaults, add nothing). Env vars, not flags, so an
+-- older binary that does not know them still starts: it ignores them and
+-- draws its defaults. nil when there is none.
+function O.env(passthrough, test_env, keymap, style, bounds, icons, theme)
   local env = util.merge({}, test_env)
   if passthrough then
     env.DZ_PASSTHROUGH = "ctrl+a"
@@ -151,6 +145,12 @@ function O.env(passthrough, test_env, keymap, style, bounds)
   if style == "bar" then
     env.DZ_STYLE = "bar"
     env.DZ_BAR_BOUNDS = string.format("%g,%g,%g,%g", bounds[1], bounds[2], bounds[3], bounds[4])
+  end
+  if icons == "plain" then
+    env.DZ_ICONS = "plain"
+  end
+  if theme == "terminal" then
+    env.DZ_THEME = "terminal"
   end
   if next(env) == nil then
     return nil
@@ -211,7 +211,7 @@ function O.open(ctx, bounds, icons, theme, style, passthrough, test)
       return util.must(rex.session.set_layer_state({ layer_id = layer.layer_id, state = "normal", focus = true }))
     end
   end
-  local script = O.script(test.program or "dissonauro", ctx.block_id, O.VERSION, icons, theme)
+  local script = O.script(test.program or "dissonauro", ctx.block_id, O.VERSION)
   local keymap = O.app_keymap()
   return util.must(rex.session.new_layer({
     window_id = win.window_id,
@@ -223,7 +223,7 @@ function O.open(ctx, bounds, icons, theme, style, passthrough, test)
         label = O.LABEL,
         options = {
           command = { "sh", "-c", script },
-          env = O.env(passthrough, test.env, keymap, style, bounds),
+          env = O.env(passthrough, test.env, keymap, style, bounds, icons, theme),
         },
       },
     },

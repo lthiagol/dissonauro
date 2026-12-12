@@ -113,8 +113,8 @@ the framed panel in the bar's rows; `dissonauro update` brings the bar. The
 bar is `bar_height` of the tab high.
 
 The overlay draws Nerd Font icons by default. With a font that lacks them,
-set `icons = "plain"` (the launcher then runs `dissonauro overlay --icons
-plain`; `DZ_ICONS=plain` does the same when the flag is absent). The colours
+set `icons = "plain"` (the launcher then sets `DZ_ICONS=plain` for the overlay;
+`dissonauro overlay --icons plain` does the same by hand). The colours
 are Catppuccin Macchiato by default; `theme = "terminal"` (or
 `DZ_THEME=terminal`) uses the terminal's own colours instead.
 

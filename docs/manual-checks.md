@@ -143,3 +143,8 @@ Rows marked "app action, not checked in a sandbox" name app actions taken from t
 ## Review fixes C (fix-C)
 
 - On a server with no overlay moves yet: tap an alert float's line (the app goes to the blocked pane), then `ctrl+a` `tab` in the overlay: expect `no previous place`, not the float or the alert's pane.
+
+## Review fixes D (fix-D)
+
+- With `setup{ icons = "plain", theme = "terminal" }`, reload Rex config and reopen the overlay: plain symbols and the terminal's colours show, as before.
+- Add a misspelt key, `setup{ lable = "x" }`, and run Reload Config: expect an error naming `lable` as an unknown setup option; remove it and reload to clear it.

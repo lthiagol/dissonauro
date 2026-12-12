@@ -23,9 +23,11 @@ server holding the session ── session.new_layer: a float running
   `com.superlogical.terminal.shell`, label `dz:overlay`, options
   `{ command = { "dissonauro", "overlay", "--target", ctx.block_id, "--launcher-version", V } }`
   (V from `version.lua`, else `dev`; docs/distribution.md "Version check"),
-  plus `--icons plain` only when `setup{ icons = "plain" }` and `--theme
-  terminal` only when `setup{ theme = "terminal" }` (no `shell` option: Rex runs the command through the account's login shell, so
-  the program is found on the PATH its startup files set).
+  plus the env `DZ_ICONS=plain` only when `setup{ icons = "plain" }` and
+  `DZ_THEME=terminal` only when `setup{ theme = "terminal" }`: env, not flags, so
+  an older binary that does not know them still starts (no `shell` option: Rex
+  runs the command through the account's login shell, so the program is found
+  on the PATH its startup files set).
   `rex.session` calls go to the server that holds the session (`ctx.server`),
   so this works from the Mac config. If a `dz:overlay` float already exists in
   the window, the leader pressed in it focuses it (or passes a `ctrl+a`
@@ -33,8 +35,9 @@ server holding the session ── session.new_layer: a float running
   opens one over this pane. `setup{ leader,
   overlay_bounds, style }` binds the leader (default `ctrl+a`) to it; the
   action is titled "Managr" (category "Managr"), so the command palette opens
-  the overlay on devices without the leader. The module has nothing else:
-  no Rex modes, no Lua tools, no pickers.
+  the overlay on devices without the leader. `setup` refuses an unknown option
+  and a bad value with a one-line error, which the config reload shows. The
+  module has nothing else: no Rex modes, no Lua tools, no pickers.
 - **Binary.** `dissonauro` (Go, `cmd/dissonauro`), installed on the server
   with `make install-bin` into `~/.local/bin`, which must be on the login PATH
   of the server's account.
@@ -125,6 +128,8 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 | | `tab` | last place: back to the pane the last move left, on any server (see Last place); also a `go to` row | `Jump`, as the navigatrs do | closes |
 | | `` ` `` | scratch float: toggle the tab's shell float (see Scratch float); also a `tools` row | `new_layer`, `set_layer_state` | closes |
 | | `w` | agent alerts, on or off (see Agent alerts); a `tools` row whose hint says which | `watch --start` / `--stop` (the watcher's background process) | repeat |
+| | `l` `b` `y` `h` `d` | lazygit, btop, yazi, `hunk diff`, lazydocker as a toggled float | see Tools | |
+| | `L` `B` `Y` `H` `D` | the same in a split to the right of the target | `session.new_split` | |
 | | `n` | navigation layer | | |
 | | `p` | panes layer | | |
 | | `s` | sessions layer (managr's "workspaces") | | |
@@ -136,8 +141,6 @@ Managr's vocabulary, on Rex's terms (a Herdr *workspace* is a Rex
 | | `d` | disconnect a host: pick it from the hosts list | app `client.host.disconnect host=` via `rex -C … do` | closes |
 | | `f` | forward a port (the app asks) | app `client.host.forward_port` via `rex -C … do` | closes |
 | config | `r` | reload the config file: a clean reload says so, a problem stays on the message line | `server.config_reload` | repeat |
-| | `l` `b` `y` `h` `d` | lazygit, btop, yazi, `hunk diff`, lazydocker as a toggled float | see Tools | |
-| | `L` `B` `Y` `H` `D` | the same in a split to the right of the target | `session.new_split` | |
 | navigation | `h` `j` `k` `l` | focus pane left/down/up/right | geometry + `focus_block` | repeat |
 | | `H` `J` `K` `L` | swap pane with the one left/down/up/right | `swap_blocks` | repeat |
 | | `[` / `]` | previous / next session | app `session.previous` / `session.next` via `rex -C … do` | closes |
@@ -465,7 +468,7 @@ done, idle). The UI asks a role, never a colour.
   theme applies, and no background is painted. This is the look before
   palettes.
 
-The launcher passes `--theme terminal` only when `setup{ theme = "terminal" }`
+The launcher sets `DZ_THEME=terminal` only when `setup{ theme = "terminal" }`
 (default `"macchiato"`; another value is a setup error). The root's agent tally
 (`◉1 ◐2`) is dimmed; the states are coloured where a row names one.
 
@@ -518,7 +521,7 @@ space): root rows (places, agents and each layer), tools, places tree rows
 (server, session, tab, pane, float pane) and agent states. `--icons plain`
 (else `$DZ_ICONS`; the flag wins; any other value is a one-line error) draws
 the plain set instead: agent state symbols only, no icon elsewhere, the look
-before icons. The launcher passes `--icons plain` when
+before icons. The launcher sets `DZ_ICONS=plain` when
 `setup{ icons = "plain" }` (default `"nerd"`; another value is a setup error).
 Every symbol comes from `internal/icons`, one table with each glyph's nf- name.
 

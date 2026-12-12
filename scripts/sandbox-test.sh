@@ -41,7 +41,7 @@ trap cleanup EXIT
 
 # The overlay block runs through the login shell, whose /etc/profile resets
 # PATH; overlay_test (test-only) points it at the test binary and this server.
-# icons = "plain" makes the launcher pass --icons plain: the agent checks
+# icons = "plain" makes the launcher set DZ_ICONS=plain: the agent checks
 # below look for the plain symbols.
 # cmd+d is bound to Rex's split right, so the overlay's split right row ends
 # with its key (the native keys check below).
@@ -300,22 +300,47 @@ sed -i 's/setup({ style = "bar", bar_height = 0.2, icons = "plain"/setup({ icons
 rex "${X[@]}" config reload >/dev/null 2>&1
 
 echo "launcher icons (lua)"
-# The launcher passes --icons plain only when plain is set, and setup
+# The launcher sets DZ_ICONS=plain only when plain is set, and setup
 # refuses another value; checked in plain Lua with rex stubbed out.
 if command -v luajit >/dev/null; then
   lua_check() { (cd "$root/lua" && luajit -e "package.path='./?.lua;./?/init.lua;'..package.path
 rex = { action = function() end, bind = function() end }
 $1"); }
-  check "no --icons by default" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1"):find("--icons", 1, true)) ~= nil)')" false
-  check "no --icons for nerd" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1", "nerd"):find("--icons", 1, true)) ~= nil)')" false
-  check "--icons plain for plain" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1", "plain"):find(" --icons plain", 1, true)) ~= nil)')" true
+  # The icons and the theme go in the float's env, not as flags: an older binary
+  # ignores DZ_ICONS and DZ_THEME and starts, where --icons or --theme would stop it.
+  check "no --icons flag in the launcher" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1"):find("--icons", 1, true)) ~= nil)')" false
+  check "no --theme flag in the launcher" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1"):find("--theme", 1, true)) ~= nil)')" false
+  check "no DZ_ICONS by default" "$(lua_check 'print(require("dissonauro.overlay").env(false, nil, nil, nil, nil, nil, nil) or "none")')" none
+  check "no DZ_ICONS for nerd" "$(lua_check 'print(require("dissonauro.overlay").env(false, nil, nil, nil, nil, "nerd") or "none")')" none
+  check "DZ_ICONS=plain for plain" "$(lua_check 'print(require("dissonauro.overlay").env(false, nil, nil, nil, nil, "plain").DZ_ICONS)')" plain
+  check "no DZ_THEME for macchiato" "$(lua_check 'print(require("dissonauro.overlay").env(false, nil, nil, nil, nil, nil, "macchiato") or "none")')" none
+  check "DZ_THEME=terminal for terminal" "$(lua_check 'print(require("dissonauro.overlay").env(false, nil, nil, nil, nil, nil, "terminal").DZ_THEME)')" terminal
+  check "the float's env carries the icons and theme" "$(lua_check 'local act, req
+rex = { action = function(a) act = a end, bind = function() end,
+  call = function() return nil, "no app" end,
+  session = { view = function() return { active_window_id = "w", windows = { { window_id = "w", layers = {} } } } end,
+    new_layer = function(a) req = a return { block_ids = { "ov" } } end } }
+require("dissonauro").setup({ icons = "plain", theme = "terminal" })
+act.run({ block_id = "b" })
+local e = req.layout.block.options.env
+print(e.DZ_ICONS .. " " .. e.DZ_THEME .. " " .. tostring(req.layout.block.options.command[3]:find("--icons", 1, true)))')" "plain terminal nil"
   check "setup refuses a bad icons" "$(lua_check 'print(pcall(require("dissonauro").setup, { icons = "emoji" }))')" 'false	dissonauro: icons must be "nerd" or "plain", got emoji'
   check "setup takes plain" "$(lua_check 'print(pcall(require("dissonauro").setup, { icons = "plain" }))')" true
-  check "no --theme by default" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1"):find("--theme", 1, true)) ~= nil)')" false
-  check "no --theme for macchiato" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1", "nerd", "macchiato"):find("--theme", 1, true)) ~= nil)')" false
-  check "--theme terminal for terminal" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1", "nerd", "terminal"):find(" --theme terminal", 1, true)) ~= nil)')" true
   check "setup refuses a bad theme" "$(lua_check 'print(pcall(require("dissonauro").setup, { theme = "neon" }))')" 'false	dissonauro: theme must be "macchiato" or "terminal", got neon'
   check "setup takes terminal" "$(lua_check 'print(pcall(require("dissonauro").setup, { theme = "terminal" }))')" true
+  # setup refuses an unknown key (a typo would pass silently otherwise), a leader
+  # that is not a key name, and overlay_bounds that is not four fractions of the tab.
+  check "setup refuses an unknown option" "$(lua_check 'print(pcall(require("dissonauro").setup, { lable = "ctrl+a" }))')" 'false	dissonauro: unknown setup option "lable"'
+  check "setup takes overlay_test" "$(lua_check 'print(pcall(require("dissonauro").setup, { overlay_test = { program = "/x" } }))')" true
+  check "setup refuses an empty leader" "$(lua_check 'print(pcall(require("dissonauro").setup, { leader = "" }))')" 'false	dissonauro: leader must be a key name such as "ctrl+a"'
+  check "setup refuses a leader that is not text" "$(lua_check 'print(pcall(require("dissonauro").setup, { leader = 5 }))')" 'false	dissonauro: leader must be a key name such as "ctrl+a"'
+  check "setup takes a leader" "$(lua_check 'print(pcall(require("dissonauro").setup, { leader = "f1" }))')" true
+  bounds_err='false	dissonauro: overlay_bounds must be {x, y, w, h} as fractions of the tab, from 0 to 1, with w and h above 0'
+  check "setup refuses overlay_bounds of three" "$(lua_check 'print(pcall(require("dissonauro").setup, { overlay_bounds = { 0.1, 0.1, 0.5 } }))')" "$bounds_err"
+  check "setup refuses overlay_bounds over 1" "$(lua_check 'print(pcall(require("dissonauro").setup, { overlay_bounds = { 0.1, 0.1, 1.2, 0.5 } }))')" "$bounds_err"
+  check "setup refuses overlay_bounds with no width" "$(lua_check 'print(pcall(require("dissonauro").setup, { overlay_bounds = { 0.1, 0.1, 0, 0.5 } }))')" "$bounds_err"
+  check "setup refuses text overlay_bounds" "$(lua_check 'print(pcall(require("dissonauro").setup, { overlay_bounds = "all" }))')" "$bounds_err"
+  check "setup takes overlay_bounds" "$(lua_check 'print(pcall(require("dissonauro").setup, { overlay_bounds = { 0, 0, 1, 1 } }))')" true
   # The style goes in the float's env, not a flag: an older binary ignores
   # DZ_STYLE and starts (as a panel in the bar's bounds), where --style would stop it.
   check "no --style in the launcher" "$(lua_check 'print((require("dissonauro.overlay").script("dz", "b", "v1", "nerd", "macchiato"):find("--style", 1, true)) ~= nil)')" false
